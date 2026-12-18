@@ -10,15 +10,15 @@ export SERVICES_DIR
 # _ec2_tunnel [SSH_HOST]
 #
 # Opens a reverse SSH tunnel over SSM to the instance named by the SSH_HOST
-# entry in ~/.ssh/config (default: ec2-tunnel), and reconnects with autossh
-# when the connection drops. The body runs in a subshell, so `exit`, the
+# entry in ~/.ssh/config (default: ec2-tunnel), and reconnects when the
+# connection drops. The body runs in a subshell, so `exit`, the
 # exported AWS_* variables, and the INT/TERM trap do not leak into the
 # caller's interactive shell.
 _ec2_tunnel() (
   local host="${1:-ec2-tunnel}"
 
   local tool
-  for tool in ssh aws autossh; do
+  for tool in ssh aws; do
     if ! command -v "$tool" > /dev/null 2>&1; then
       printf "%sError: %s is required. Please install it.%s\n" "${RED}" "$tool" "${NC}" >&2
       exit 1
@@ -38,7 +38,7 @@ _ec2_tunnel() (
   fi
 
   # ssh -G prints forwards as "[bind]:port [host]:port". Only the first one is
-  # shown in the banner; autossh still opens every forward in the entry.
+  # shown in the banner; ssh still opens every forward in the entry.
   local forward
   forward=$(printf '%s\n' "$ssh_config" | awk '/^remoteforward /{print $2, $3; exit}')
   if [[ -z "$forward" ]]; then
@@ -108,47 +108,81 @@ _ec2_tunnel() (
   fi
   printf "  %sPress Ctrl+C to close.%s\n\n" "${GRAY}" "${NC}"
 
-  trap 'printf "\n%sTunnel closed.%s\n" "${GRAY}" "${NC}"; exit 0' INT TERM
-
-  # Two autossh loops for one host fight for the same remote port, and each
-  # one makes the other fail. Refuse to start a second loop. Debian and Ubuntu
-  # run autossh as /usr/lib/autossh/autossh, so match a path prefix too.
-  local running
-  running=$(pgrep -f "(^|/)autossh .* ${host}\$" | tr '\n' ' ' | sed 's/ $//')
+  # Two tunnels for one host fight for the same remote port: each try of one
+  # closes the session of the other. So one tunnel runs for each host. The lock
+  # file holds the pid of the running tunnel. An old autossh tunnel counts too;
+  # Debian and Ubuntu run autossh as /usr/lib/autossh/autossh.
+  local lock="${TMPDIR:-/tmp}"
+  lock="${lock%/}/cloudkit-ec2-tunnel-${host}.pid"
+  local running=""
+  if [[ -f "$lock" ]]; then
+    running=$(cat "$lock" 2>/dev/null)
+    if [[ -z "$running" ]] || ! kill -0 "$running" 2>/dev/null; then
+      running=""
+    fi
+  fi
+  if [[ -z "$running" ]]; then
+    running=$(pgrep -f "(^|/)autossh .* ${host}\$" | tr '\n' ' ' | sed 's/ $//')
+  fi
   if [[ -n "$running" ]]; then
-    printf "%sError: a tunnel for '%s' is already running (autossh pid %s).%s\n" \
+    printf "%sError: a tunnel for '%s' is already running (pid %s).%s\n" \
       "${RED}" "$host" "$running" "${NC}" >&2
     printf "  Close it with Ctrl+C in its terminal, or run: kill %s\n" "$running" >&2
     exit 1
   fi
 
-  # A dead tunnel session can keep the remote port bound on the instance, and
-  # then every new forward fails. Kill only sshd processes that listen on the
-  # port. OpenSSH 9.8 and later name the session process "sshd-session".
-  # This step is best effort: a failure here does not stop the tunnel.
+  # The pid of this subshell: the parent of a child that it starts. $$ is the
+  # pid of the caller's shell in both bash and zsh.
+  local self
+  command sleep 5 & self=$(ps -o ppid= -p $! 2>/dev/null | tr -d ' ')
+  kill $! 2>/dev/null
+  wait $! 2>/dev/null
+  printf '%s\n' "$self" > "$lock"
+
+  trap 'rm -f "$lock"; printf "\n%sTunnel closed.%s\n" "${GRAY}" "${NC}"; exit 0' INT TERM
+
+  # A dropped link leaves the old session on the instance, and the instance
+  # sshd does not drop dead clients, so that session keeps the remote port
+  # bound. Then every new forward fails. So each try first kills the sshd
+  # processes that listen on the port. OpenSSH 9.8 and later name the session
+  # process "sshd-session". This also takes the port from any other tunnel that
+  # holds it. The step is best effort: a failure here does not stop the tunnel.
   local cleanup_cmd
   cleanup_cmd=$(printf '%s' \
     "pids=\$(sudo -n ss -ltnpH 'sport = :${remote_port}' 2>/dev/null" \
     " | grep -oE '\"sshd(-session)?\",pid=[0-9]+' | grep -oE '[0-9]+\$' | sort -u);" \
     " if [ -n \"\$pids\" ]; then sudo -n kill \$pids && echo \"\$pids\"; fi")
-  local killed
-  printf "  %sChecking for old tunnel sessions on port %s...%s\n" "${GRAY}" "$remote_port" "${NC}"
-  killed=$(ssh -o ClearAllForwardings=yes -o BatchMode=yes -o ConnectTimeout=20 \
-    -o ServerAliveInterval=5 -o ServerAliveCountMax=3 \
-    "$host" "$cleanup_cmd" 2>/dev/null) || true
-  if [[ -n "$killed" ]]; then
-    printf "  %sClosed old tunnel session (pid %s).%s\n" "${YELLOW}" "$(tr '\n' ' ' <<< "$killed" | sed 's/ $//')" "${NC}"
-  else
-    printf "  %sNo old tunnel sessions found.%s\n" "${GRAY}" "${NC}"
-  fi
 
-  # ssh -N prints nothing while the tunnel works, so say that up front.
-  printf "  %sConnecting. The tunnel is up when no errors follow.%s\n\n" "${BOLD_GREEN}" "${NC}"
+  # ssh exits 255 when the link drops or the forward fails, and 0 only when it
+  # closes cleanly. ServerAlive* finds a dead link in about 30 seconds, and
+  # ExitOnForwardFailure makes a failed forward a failed try. The wait starts
+  # at 5 seconds and doubles up to 30. A session that ran for a minute resets it.
+  local wait_s=5 started rc killed
+  while true; do
+    printf "  %sChecking for old tunnel sessions on port %s...%s\n" "${GRAY}" "$remote_port" "${NC}"
+    killed=$(ssh -o ClearAllForwardings=yes -o BatchMode=yes -o ConnectTimeout=20 \
+      -o ServerAliveInterval=5 -o ServerAliveCountMax=3 \
+      "$host" "$cleanup_cmd" 2>/dev/null) || true
+    if [[ -n "$killed" ]]; then
+      printf "  %sClosed old tunnel session (pid %s).%s\n" "${YELLOW}" "$(tr '\n' ' ' <<< "$killed" | sed 's/ $//')" "${NC}"
+    fi
 
-  # GATETIME=0 keeps autossh retrying even when the first connection fails.
-  # -M 0 turns off the autossh monitor port; ServerAlive* in ~/.ssh/config
-  # detects a dead connection instead.
-  AUTOSSH_GATETIME=0 autossh -M 0 -N "$host"
+    # ssh -N prints nothing while the tunnel works, so say that up front.
+    printf "  %sConnecting. The tunnel is up when no errors follow.%s\n\n" "${BOLD_GREEN}" "${NC}"
+    started=$SECONDS
+    rc=0
+    ssh -N -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes "$host" || rc=$?
+    if [[ "$rc" -eq 0 ]]; then
+      break
+    fi
+    if (( SECONDS - started >= 60 )); then
+      wait_s=5
+    fi
+    printf "\n  %sTunnel dropped (ssh exit %s). Reconnecting in %ss...%s\n" "${YELLOW}" "$rc" "$wait_s" "${NC}"
+    sleep "$wait_s"
+    wait_s=$(( wait_s * 2 > 30 ? 30 : wait_s * 2 ))
+  done
+  rm -f "$lock"
 )
 
 # EC2 CLI function
@@ -297,7 +331,7 @@ Commands:
                             - With host: forwards from remote service through EC2
   upload <instance-id> <local-file> [remote-path] [port]
                             Upload a file to an instance via SSM
-  tunnel [ssh-host]         Open a reverse SSH tunnel over SSM with autossh
+  tunnel [ssh-host]         Open a reverse SSH tunnel over SSM, and reconnect
                             - Reads the instance and RemoteForward from ~/.ssh/config
                             - Default ssh-host: ec2-tunnel
 

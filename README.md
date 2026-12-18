@@ -30,7 +30,6 @@ Shell helpers for AWS and GCloud. Source one file to get interactive session man
 - AWS CLI v2 (`aws --version`)
 - `expect` and `nc` (netcat) for `ec2 upload` (macOS: `brew install expect`; `nc` is usually installed)
 - The [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) for SSM sessions, port forwarding, and `ec2 tunnel`
-- `autossh` for `ec2 tunnel` (macOS: `brew install autossh`; Debian/Ubuntu: `sudo apt install autossh`)
 
 **GCloud**
 
@@ -233,17 +232,21 @@ Press Ctrl+C to close the tunnel.
 | Setting | How the CLI uses it |
 |---|---|
 | `HostName` | Must be an instance ID (`i-...` or `mi-...`). Otherwise the CLI stops with an error. |
-| `RemoteForward` | Must be set. The CLI shows the first one in its banner, and warns when it binds to the loopback address of the instance. autossh opens every forward in the entry. |
+| `RemoteForward` | Must be set. The CLI shows the first one in its banner, and warns when it binds to the loopback address of the instance. `ssh` opens every forward in the entry. |
 | `--profile` and `--region` in `ProxyCommand` | The CLI uses them to check your credentials and to look up the instance IP, so both use the account that the tunnel connects to. The IP lookup needs `ec2:DescribeInstances`, which the developer policy from the Terraform does not grant. Without it, the banner shows `<unknown>` and the tunnel still starts. |
 
 ### What `ec2 tunnel` does on each run
 
-1. Checks that `ssh`, `aws`, and `autossh` are installed.
+1. Checks that `ssh` and `aws` are installed.
 2. Checks your AWS credentials. For an SSO profile, it runs `aws sso login` when the session expired.
 3. Looks up the IP of the instance, and shows it in the banner with the forward.
-4. Stops with an error when a tunnel for the same host already runs on your machine. Two tunnels for one host fight for the same instance port.
-5. Tries to close an old tunnel session on the instance. Over SSH, it runs `sudo ss` and kills `sshd` processes that listen on the forwarded port. This step is best effort: the tunnel starts even when it fails. It does nothing with the restricted key from the setup guide, because that key cannot run commands.
-6. Starts `AUTOSSH_GATETIME=0 autossh -M 0 -N <ssh-host>`. autossh reconnects when the connection drops.
+4. Stops with an error when a tunnel for the same host already runs on your machine. Two tunnels for one host fight for the same instance port. The lock file `$TMPDIR/cloudkit-ec2-tunnel-<ssh-host>.pid` holds the pid of the running tunnel. An old `autossh` tunnel for the host also stops it.
+5. Runs a loop of tries. Each try:
+   1. Tries to close an old tunnel session on the instance. Over SSH, it runs `sudo ss` and kills `sshd` processes that listen on the forwarded port. This step is best effort: the try goes on even when it fails. It does nothing with the restricted key from the setup guide, because that key cannot run commands.
+   2. Runs `ssh -N -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes <ssh-host>`. `ssh` exits when the link is dead for about 30 seconds, or when the instance cannot open the forward.
+6. After a failed try, it prints `Tunnel dropped (ssh exit <code>)`, waits, and tries again. The wait starts at 5 seconds and doubles up to 30. A session that ran for a minute or more resets the wait to 5 seconds. The loop stops when `ssh` exits with 0, or when you press Ctrl+C.
+
+The close in step 5 runs on every try because a dropped link leaves the old session on the instance. When the `sshd` of the instance does not drop dead clients (`ClientAliveInterval 0`), that session keeps the port bound, and every new forward fails. The close also takes the port from another developer's tunnel, so agree with your team who uses the tunnel.
 
 ## 6) Typical workflow
 
@@ -323,8 +326,11 @@ Check that `expect` and `nc` are installed, that the SSM agent runs, and that th
 
 These entries cover errors from the CLI. For errors from SSH, SSM, or the API, see [Troubleshooting in docs/ec2-tunnel/README.md](docs/ec2-tunnel/README.md#7-troubleshooting).
 
-**`Error: autossh is required. Please install it.`**
-Install the tool that the error names. For `autossh` on macOS: `brew install autossh`.
+**`Error: ssh is required. Please install it.`** (or `aws`)
+Install the tool that the error names.
+
+**`Error: a tunnel for '<host>' is already running (pid <pid>).`**
+Close the other tunnel with Ctrl+C in its terminal, or run the `kill` command that the error shows. The pid can be an old `autossh` tunnel.
 
 **`HostName for '<host>' in ~/.ssh/config is not an instance ID`**
 Set `HostName` in the `Host` entry to the instance ID, for example `i-0123456789abcdef0`.
@@ -369,7 +375,7 @@ Most `gce-ig` commands need `--region <region>`.
 | `services/ecs.sh` | `ecs` commands: clusters, services, tasks, exec, logs, stop, describe |
 | `services/gce.sh` | `gce` commands: list, SSH, SCP |
 | `services/gce_ig.sh` | `gce-ig` commands: list, describe, recreate, restart |
-| `test/` | Bash tests with mocks for `aws`, `ssh`, and `autossh`. They need no cloud credentials. |
+| `test/` | Bash tests with mocks for `aws`, `ssh`, `pgrep`, and `sleep`. They need no cloud credentials. |
 | `docs/ec2-tunnel/` | EC2 tunnel guide (`README.md`), its diagram (`images/`), and the Terraform that deploys the AWS resources (`terraform/`). |
 
 ## 10) Development and testing
