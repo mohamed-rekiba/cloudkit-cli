@@ -7,56 +7,44 @@ else
 fi
 export SERVICES_DIR
 
-# _ec2_tunnel [SSH_HOST]
+# _ec2_resolve_host HOST TOOL...
 #
-# Opens a reverse SSH tunnel over SSM to the instance named by the SSH_HOST
-# entry in ~/.ssh/config (default: ec2-tunnel), and reconnects when the
-# connection drops. The body runs in a subshell, so `exit`, the
-# exported AWS_* variables, and the INT/TERM trap do not leak into the
-# caller's interactive shell.
-_ec2_tunnel() (
-  local host="${1:-ec2-tunnel}"
+# Checks that each TOOL is installed, then reads HOST from ~/.ssh/config. Sets
+# ssh_config and instance_id in the caller, which declares both with `local`.
+# On an error it calls `exit`, so call it from a subshell.
+_ec2_resolve_host() {
+  local host="$1"
+  shift
 
   local tool
-  for tool in ssh aws; do
+  for tool in "$@"; do
     if ! command -v "$tool" > /dev/null 2>&1; then
       printf "%sError: %s is required. Please install it.%s\n" "${RED}" "$tool" "${NC}" >&2
       exit 1
     fi
   done
 
-  local ssh_config
   ssh_config=$(ssh -G "$host" 2>/dev/null)
 
   # ssh -G prints hostname as the alias itself when ~/.ssh/config has no entry
-  local instance_id
   instance_id=$(printf '%s\n' "$ssh_config" | awk '/^hostname /{print $2; exit}')
   if ! [[ "$instance_id" =~ ^m?i-[0-9a-f]+$ ]]; then
     printf "%sError: HostName for '%s' in ~/.ssh/config is not an instance ID (got '%s').%s\n" \
       "${RED}" "$host" "$instance_id" "${NC}" >&2
     exit 1
   fi
+}
 
-  # ssh -G prints forwards as "[bind]:port [host]:port". Only the first one is
-  # shown in the banner; ssh still opens every forward in the entry.
-  local forward
-  forward=$(printf '%s\n' "$ssh_config" | awk '/^remoteforward /{print $2, $3; exit}')
-  if [[ -z "$forward" ]]; then
-    printf "%sError: No RemoteForward found for '%s' in ~/.ssh/config.%s\n" "${RED}" "$host" "${NC}" >&2
-    exit 1
-  fi
-
-  local listen local_target remote_port bind_host=""
-  read -r listen local_target <<< "$(printf '%s' "$forward" | tr -d '[]')"
-  remote_port="${listen##*:}"
-  if [[ "$listen" == *:* ]]; then
-    bind_host="${listen%:*}"
-  fi
-
-  # Use the same profile and region as the ProxyCommand, so the credential
-  # check and the IP lookup hit the account that the tunnel connects to
+# _ec2_ensure_credentials SSH_CONFIG
+#
+# Exports AWS_PROFILE and AWS_REGION from the ProxyCommand in SSH_CONFIG (the
+# output of `ssh -G`), so the credential check and the IP lookup hit the
+# account that the connection uses. For an SSO profile with an expired
+# session, it runs `aws sso login`. On an error it calls `exit`, so call it
+# from a subshell.
+_ec2_ensure_credentials() {
   local proxy profile region
-  proxy=$(printf '%s\n' "$ssh_config" | awk '/^proxycommand /{sub(/^proxycommand /, ""); print; exit}')
+  proxy=$(printf '%s\n' "$1" | awk '/^proxycommand /{sub(/^proxycommand /, ""); print; exit}')
   profile=$(printf '%s' "$proxy" | sed -nE "s/.*--profile[= ]+([^ \"']+).*/\1/p")
   region=$(printf '%s' "$proxy" | sed -nE "s/.*--region[= ]+([^ \"']+).*/\1/p")
   if [[ -n "$profile" ]]; then
@@ -84,6 +72,76 @@ _ec2_tunnel() (
       exit 1
     fi
   fi
+}
+
+# _ec2_lock_file NAME
+#
+# Prints the path of the lock file for NAME, under TMPDIR.
+_ec2_lock_file() {
+  local dir="${TMPDIR:-/tmp}"
+  printf '%s/cloudkit-ec2-%s.pid' "${dir%/}" "${1//[^A-Za-z0-9._-]/_}"
+}
+
+# _ec2_lock_holder LOCK_FILE
+#
+# Prints the pid in LOCK_FILE when that process still runs. Prints nothing
+# otherwise.
+_ec2_lock_holder() {
+  local pid=""
+  if [[ -f "$1" ]]; then
+    pid=$(cat "$1" 2>/dev/null)
+    if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
+      pid=""
+    fi
+  fi
+  printf '%s' "$pid"
+}
+
+# _ec2_lock_write LOCK_FILE
+#
+# Writes the pid of the calling subshell to LOCK_FILE. Call it from the
+# subshell directly, not inside $(...). $$ is the pid of the caller's shell in
+# both bash and zsh, so the parent of a child that this function starts gives
+# the pid of the subshell.
+_ec2_lock_write() {
+  local self
+  command sleep 5 & self=$(ps -o ppid= -p $! 2>/dev/null | tr -d ' ')
+  kill $! 2>/dev/null
+  wait $! 2>/dev/null
+  printf '%s\n' "$self" > "$1"
+}
+
+# _ec2_tunnel [SSH_HOST]
+#
+# Opens a reverse SSH tunnel over SSM to the instance named by the SSH_HOST
+# entry in ~/.ssh/config (default: ec2-tunnel), and reconnects when the
+# connection drops. The body runs in a subshell, so `exit`, the
+# exported AWS_* variables, and the INT/TERM trap do not leak into the
+# caller's interactive shell.
+_ec2_tunnel() (
+  local host="${1:-ec2-tunnel}"
+
+  local ssh_config instance_id
+  _ec2_resolve_host "$host" ssh aws
+
+  # ssh -G prints forwards as "[bind]:port [host]:port". Only the first one is
+  # shown in the banner; ssh still opens every forward in the entry.
+  local forward
+  forward=$(printf '%s\n' "$ssh_config" | awk '/^remoteforward /{print $2, $3; exit}')
+  if [[ -z "$forward" ]]; then
+    printf "%sError: No RemoteForward found for '%s' in ~/.ssh/config.%s\n" "${RED}" "$host" "${NC}" >&2
+    exit 1
+  fi
+
+  local listen local_target remote_port bind_host=""
+  read -r listen local_target <<< "$(printf '%s' "$forward" | tr -d '[]')"
+  remote_port="${listen##*:}"
+  if [[ "$listen" == *:* ]]; then
+    bind_host="${listen%:*}"
+  fi
+
+  _ec2_ensure_credentials "$ssh_config"
+  local profile_name="${AWS_PROFILE:-default}"
 
   local public_ip private_ip ip ip_type
   read -r public_ip private_ip <<< "$(aws ec2 describe-instances --instance-ids "$instance_id" \
@@ -112,15 +170,9 @@ _ec2_tunnel() (
   # closes the session of the other. So one tunnel runs for each host. The lock
   # file holds the pid of the running tunnel. An old autossh tunnel counts too;
   # Debian and Ubuntu run autossh as /usr/lib/autossh/autossh.
-  local lock="${TMPDIR:-/tmp}"
-  lock="${lock%/}/cloudkit-ec2-tunnel-${host}.pid"
-  local running=""
-  if [[ -f "$lock" ]]; then
-    running=$(cat "$lock" 2>/dev/null)
-    if [[ -z "$running" ]] || ! kill -0 "$running" 2>/dev/null; then
-      running=""
-    fi
-  fi
+  local lock running
+  lock=$(_ec2_lock_file "tunnel-${host}")
+  running=$(_ec2_lock_holder "$lock")
   if [[ -z "$running" ]]; then
     running=$(pgrep -f "(^|/)autossh .* ${host}\$" | tr '\n' ' ' | sed 's/ $//')
   fi
@@ -131,13 +183,7 @@ _ec2_tunnel() (
     exit 1
   fi
 
-  # The pid of this subshell: the parent of a child that it starts. $$ is the
-  # pid of the caller's shell in both bash and zsh.
-  local self
-  command sleep 5 & self=$(ps -o ppid= -p $! 2>/dev/null | tr -d ' ')
-  kill $! 2>/dev/null
-  wait $! 2>/dev/null
-  printf '%s\n' "$self" > "$lock"
+  _ec2_lock_write "$lock"
 
   trap 'rm -f "$lock"; printf "\n%sTunnel closed.%s\n" "${GRAY}" "${NC}"; exit 0' INT TERM
 
@@ -183,6 +229,170 @@ _ec2_tunnel() (
     wait_s=$(( wait_s * 2 > 30 ? 30 : wait_s * 2 ))
   done
   rm -f "$lock"
+)
+
+# _ec2_is_remote PATH
+#
+# True when PATH has the form HOST:PATH. A local path that contains a colon
+# needs a ./ prefix, for example ./a:b.
+_ec2_is_remote() {
+  [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*: ]]
+}
+
+# _ec2_sync [OPTIONS] SOURCE DESTINATION
+#
+# Copies files with rsync between a local path and a path on an instance. The
+# instance is the SSH host in ~/.ssh/config, the same entry that `ec2 tunnel`
+# uses. Exactly one of SOURCE and DESTINATION is remote (HOST:PATH). The body
+# runs in a subshell, so `exit` and the exported AWS_* variables do not leak
+# into the caller's interactive shell.
+_ec2_sync() (
+  local usage="Usage: ec2 sync [--watch] [--delete] [--dry-run] [--exclude PATTERN]... <source> <destination>
+  One of source and destination is remote: <ssh-host>:<path>"
+
+  local watch=0 delete=0 dry_run=0 src="" dst=""
+  local -a rsync_args=(-az --partial -e "ssh -o ServerAliveInterval=10 -o ServerAliveCountMax=3")
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --watch) watch=1 ;;
+      --delete) delete=1 ;;
+      --dry-run) dry_run=1 ;;
+      --exclude=*) rsync_args+=(--exclude "${1#--exclude=}") ;;
+      --exclude)
+        if [[ $# -lt 2 ]]; then
+          printf "%sError: --exclude needs a pattern.%s\n%s\n" "${RED}" "${NC}" "$usage" >&2
+          exit 1
+        fi
+        rsync_args+=(--exclude "$2")
+        shift
+        ;;
+      -*)
+        printf "%sError: Unknown option: %s%s\n%s\n" "${RED}" "$1" "${NC}" "$usage" >&2
+        exit 1
+        ;;
+      *)
+        if [[ -z "$src" ]]; then
+          src="$1"
+        elif [[ -z "$dst" ]]; then
+          dst="$1"
+        else
+          printf "%sError: Too many arguments.%s\n%s\n" "${RED}" "${NC}" "$usage" >&2
+          exit 1
+        fi
+        ;;
+    esac
+    shift
+  done
+
+  if [[ -z "$src" || -z "$dst" ]]; then
+    printf "%s\n" "$usage" >&2
+    exit 1
+  fi
+
+  if [[ "$watch" -eq 1 && "$dry_run" -eq 1 ]]; then
+    printf "%sError: --watch and --dry-run do not work together: a dry run changes nothing, so the watch never ends.%s\n" \
+      "${RED}" "${NC}" >&2
+    exit 1
+  fi
+
+  local remote local_path direction
+  if _ec2_is_remote "$src" && ! _ec2_is_remote "$dst"; then
+    remote="$src"; local_path="$dst"; direction="pull"
+  elif _ec2_is_remote "$dst" && ! _ec2_is_remote "$src"; then
+    remote="$dst"; local_path="$src"; direction="push"
+  else
+    printf "%sError: Exactly one of source and destination must be remote (<ssh-host>:<path>).%s\n" \
+      "${RED}" "${NC}" >&2
+    exit 1
+  fi
+
+  if [[ "$direction" == "push" && ! -e "$local_path" ]]; then
+    printf "%sError: Local path '%s' does not exist.%s\n" "${RED}" "$local_path" "${NC}" >&2
+    exit 1
+  fi
+
+  [[ "$delete" -eq 1 ]] && rsync_args+=(--delete)
+  [[ "$dry_run" -eq 1 ]] && rsync_args+=(--dry-run)
+
+  local host="${remote%%:*}"
+  local ssh_config instance_id
+  _ec2_resolve_host "$host" ssh aws rsync
+  _ec2_ensure_credentials "$ssh_config"
+  local profile_name="${AWS_PROFILE:-default}"
+
+  # Two syncs to one remote path write the same files, so one sync runs for
+  # each remote path, in both directions. The key is the host and a checksum
+  # of the path without trailing slashes, so /data and /data/ share a lock and
+  # /a/b and /a_b do not. The lock file holds the pid of the running sync.
+  local remote_path="${remote#*:}"
+  while [[ "$remote_path" == */ ]]; do
+    remote_path="${remote_path%/}"
+  done
+  local lock running
+  lock=$(_ec2_lock_file "sync-${host}-$(printf '%s' "$remote_path" | cksum | cut -d' ' -f1)")
+  running=$(_ec2_lock_holder "$lock")
+  if [[ -n "$running" ]]; then
+    printf "%sError: a sync for '%s' is already running (pid %s).%s\n" \
+      "${RED}" "$remote" "$running" "${NC}" >&2
+    printf "  Close it with Ctrl+C in its terminal, or run: kill %s\n" "$running" >&2
+    exit 1
+  fi
+  _ec2_lock_write "$lock"
+  trap 'rm -f "$lock"' EXIT
+  trap 'rm -f "$lock"; printf "\n%sSync closed.%s\n" "${GRAY}" "${NC}"; exit 0' INT TERM
+
+  printf "\n%sStarting EC2 sync (%s) via %s (%s, profile: %s)%s\n" \
+    "${BOLD_GREEN}" "$direction" "$host" "$instance_id" "$profile_name" "${NC}"
+  printf "  %s%s%s -> %s%s%s\n" "${CYAN}" "$src" "${NC}" "${BLUE}" "$dst" "${NC}"
+  if [[ "$watch" -eq 1 ]]; then
+    printf "  %sWatching: the sync runs again every 5 seconds. Press Ctrl+C to close.%s\n" "${GRAY}" "${NC}"
+  fi
+  printf "\n"
+
+  # rsync exits 255 or 12 when the ssh link drops, 10 or 35 on a socket error,
+  # and 30 on a timeout. A new try can fix these. Other codes, such as 23 for
+  # a file that rsync cannot read, need a fix from the user, so they end the
+  # sync. Exit 24 means a source file vanished during the transfer, which is
+  # normal for a folder that changes. The wait starts at 5 seconds and doubles
+  # up to 30. A try that ran for a minute resets it. Exit 255 is also the code
+  # for a wrong key or a stopped instance, which a new try cannot fix, so the
+  # sync gives up after 5 failed tries in a row.
+  local wait_s=5 started rc fails=0
+  while true; do
+    started=$SECONDS
+    rc=0
+    rsync "${rsync_args[@]}" "$src" "$dst" || rc=$?
+    case "$rc" in
+      0 | 24)
+        if [[ "$watch" -eq 0 ]]; then
+          break
+        fi
+        wait_s=5
+        fails=0
+        sleep 5
+        continue
+        ;;
+      10 | 12 | 30 | 35 | 255) ;;
+      *)
+        rm -f "$lock"
+        exit "$rc"
+        ;;
+    esac
+    if (( SECONDS - started >= 60 )); then
+      wait_s=5
+      fails=0
+    fi
+    fails=$(( fails + 1 ))
+    if (( fails >= 5 )); then
+      rm -f "$lock"
+      printf "\n  %sGiving up after 5 failed tries (rsync exit %s). Check the instance, the SSM agent, and your key.%s\n" \
+        "${RED}" "$rc" "${NC}" >&2
+      exit "$rc"
+    fi
+    printf "\n  %sSync dropped (rsync exit %s). Reconnecting in %ss...%s\n" "${YELLOW}" "$rc" "$wait_s" "${NC}"
+    sleep "$wait_s"
+    wait_s=$(( wait_s * 2 > 30 ? 30 : wait_s * 2 ))
+  done
 )
 
 # EC2 CLI function
@@ -313,6 +523,11 @@ ec2() {
       _ec2_tunnel "$2"
       ;;
 
+    sync)
+      shift
+      _ec2_sync "$@"
+      ;;
+
     *)
       cat << 'EOF'
 Usage: ec2 <command> [options]
@@ -334,6 +549,11 @@ Commands:
   tunnel [ssh-host]         Open a reverse SSH tunnel over SSM, and reconnect
                             - Reads the instance and RemoteForward from ~/.ssh/config
                             - Default ssh-host: ec2-tunnel
+  sync [options] <source> <destination>
+                            Copy files with rsync between a local path and an instance
+                            - One path is remote: <ssh-host>:<path> (an entry in ~/.ssh/config)
+                            - Options: --watch (repeat every 5s), --delete, --dry-run,
+                              --exclude PATTERN
 
 Examples:
   ec2 ls

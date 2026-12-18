@@ -29,7 +29,8 @@ Shell helpers for AWS and GCloud. Source one file to get interactive session man
 
 - AWS CLI v2 (`aws --version`)
 - `expect` and `nc` (netcat) for `ec2 upload` (macOS: `brew install expect`; `nc` is usually installed)
-- The [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) for SSM sessions, port forwarding, and `ec2 tunnel`
+- The [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) for SSM sessions, port forwarding, `ec2 tunnel`, and `ec2 sync`
+- `rsync` for `ec2 sync`. It must also be installed on the instance.
 
 **GCloud**
 
@@ -159,6 +160,44 @@ Source `main.sh` to load all helpers into your shell.
 | `ec2 port-forward <remote-port> <local-port> <instance-id> [host]` | Forward a port to your machine over SSM. Without `host`, the port is on the instance itself (for example a web server). With `host`, the port is on a service the instance can reach (for example RDS or ElastiCache). |
 | `ec2 upload <instance-id> <local-file> [remote-path] [port]` | Upload a file to the instance over SSM port forwarding |
 | `ec2 tunnel [ssh-host]` | Open a reverse SSH tunnel over SSM, and reconnect when it drops. The default `ssh-host` is `ec2-tunnel`. Needs a one-time setup: see [EC2 tunnel](#5-ec2-tunnel). |
+| `ec2 sync [--watch] [--delete] [--dry-run] [--exclude PATTERN] <source> <destination>` | Copy files with `rsync` between a local path and an instance. One path is remote: `<ssh-host>:<path>`. See [`ec2 sync`](#ec2-sync). |
+
+### `ec2 sync`
+
+`ec2 sync` copies files with `rsync` over SSH and SSM. It uses the same `Host` entry in `~/.ssh/config` as `ec2 tunnel`: `HostName` is the instance ID, and `ProxyCommand` starts the SSM session. It does not need `RemoteForward`.
+
+```bash
+ec2 sync ./app/ ec2-tunnel:/home/ec2-user/app/            # push: local to instance
+ec2 sync ec2-tunnel:/var/log/app/ ./logs/                  # pull: instance to local
+ec2 sync --watch --exclude node_modules ./app/ ec2-tunnel:/home/ec2-user/app/
+```
+
+Sample entry in `~/.ssh/config` for `ec2 sync`. Replace the instance ID, the key, the region, and the profile:
+
+```sshconfig
+Host ec2-sync
+    HostName i-0123456789abcdef0
+    User ec2-user
+    IdentityFile ~/.ssh/id_ed25519
+    ServerAliveInterval 30
+    ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p' --region us-east-1 --profile my-profile"
+```
+
+Then run `ec2 sync ./app/ ec2-sync:/home/ec2-user/app/`. `ec2 sync` runs `rsync` on the instance, so the key must be able to run commands. The restricted key from the [tunnel guide](docs/ec2-tunnel/README.md) cannot, so use a normal key for this entry. A `Host` entry without `RemoteForward` works for `ec2 sync` only. `ec2 tunnel` stops with an error for it.
+
+| Option | What it does |
+|---|---|
+| `--watch` | Run the sync again every 5 seconds until you press Ctrl+C. `rsync` copies only what changed. |
+| `--delete` | Delete files in the destination that are not in the source. Off by default. Try it with `--dry-run` first. |
+| `--dry-run` | Show what would change, and change nothing. |
+| `--exclude PATTERN` | Skip files that match the pattern. Repeat it for more patterns. |
+
+Notes:
+
+- Exactly one of the two paths is remote. A local path with a colon in it needs a `./` prefix.
+- A trailing slash on the source copies the content of the folder. Without it, `rsync` copies the folder itself.
+- When the link drops (`rsync` exit 255, 12, 10, 35, or 30), the CLI prints `Sync dropped`, waits 5 seconds (doubling up to 30), and tries again. `--partial` keeps a half-copied file, so a big file resumes. After 5 failed tries in a row, it gives up and passes the exit code on, because exit 255 also covers a wrong key and a stopped instance. Any other `rsync` error ends the sync at once. `--watch` cannot combine with `--dry-run`.
+- One sync runs for each remote path, in both directions. `/data` and `/data/` are the same path. The lock file `$TMPDIR/cloudkit-ec2-sync-<ssh-host>-<checksum of the path>.pid` holds the pid of the running sync.
 
 ### `ecs`
 
@@ -226,6 +265,21 @@ ec2 tunnel <ssh-host>   # use another Host entry
 ```
 
 Press Ctrl+C to close the tunnel.
+
+Sample entry in `~/.ssh/config` for `ec2 tunnel`. Replace the instance ID, the key, the ports, the region, and the profile. The tunnel guide explains each line and the restricted key setup:
+
+```sshconfig
+Host ec2-tunnel
+    HostName i-0123456789abcdef0
+    User ec2-user
+    IdentityFile ~/.ssh/id_ed25519
+    RemoteForward 0.0.0.0:8080 localhost:8080
+    ServerAliveInterval 30
+    ExitOnForwardFailure yes
+    ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p' --region us-east-1 --profile my-profile"
+```
+
+The same instance can have both entries. Give them different `Host` names, for example `ec2-tunnel` and `ec2-sync`.
 
 ### What `ec2 tunnel` reads from `~/.ssh/config`
 
@@ -329,6 +383,12 @@ These entries cover errors from the CLI. For errors from SSH, SSM, or the API, s
 **`Error: ssh is required. Please install it.`** (or `aws`)
 Install the tool that the error names.
 
+**`Error: rsync is required. Please install it.`**
+Install `rsync` on your machine. The instance needs it too: `rsync` on the instance prints `command not found` when it is missing.
+
+**`Error: a sync for '<host>:<path>' is already running (pid <pid>).`**
+Close the other sync with Ctrl+C in its terminal, or run the `kill` command that the error shows.
+
 **`Error: a tunnel for '<host>' is already running (pid <pid>).`**
 Close the other tunnel with Ctrl+C in its terminal, or run the `kill` command that the error shows. The pid can be an old `autossh` tunnel.
 
@@ -370,7 +430,7 @@ Most `gce-ig` commands need `--region <region>`.
 |---|---|
 | `main.sh` | Entry point. Exports `CLOUDKIT_DIR` and loads the session and service helpers. |
 | `session.sh` | Session management for AWS and GCloud: profile and configuration picker, login, session table, prompt |
-| `services/ec2.sh` | `ec2` commands: list, SSM session, start and stop, port forwarding, upload, tunnel |
+| `services/ec2.sh` | `ec2` commands: list, SSM session, start and stop, port forwarding, upload, tunnel, sync |
 | `services/_ec2_upload.sh` | File upload script. Uses Expect over SSM port forwarding. |
 | `services/ecs.sh` | `ecs` commands: clusters, services, tasks, exec, logs, stop, describe |
 | `services/gce.sh` | `gce` commands: list, SSH, SCP |
