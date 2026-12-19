@@ -121,7 +121,9 @@ func TestEC2SyncDrawsTheRailAndTheTotals(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("code = %d\n%s", code, errOut)
 			}
-			plain := escapeCodes.ReplaceAllString(errOut, "")
+			// The line of the result holds the temp folder, so where it wraps
+			// depends on the machine.
+			plain := apptest.Unwrap(escapeCodes.ReplaceAllString(errOut, ""))
 			for _, w := range []string{"AWS  ec2 sync", "✔ Checked the credentials", "✔ Synced", "ec2-sync:/data", "12 files", "╰"} {
 				if !strings.Contains(plain, w) {
 					t.Errorf("width %d: lacks %q:\n%s", cols, w, plain)

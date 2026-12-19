@@ -82,6 +82,15 @@ func Run(t *testing.T, deps app.Deps, build func(*app.Factory) *cobra.Command, a
 // compare text.
 var EscapeCodes = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
+// railWrap matches the break where the rail wraps a long line: the next line
+// starts with the bar and the indent of a wrapped line, not with a mark.
+var railWrap = regexp.MustCompile(`\n[ \t]*│ {3}`)
+
+// Unwrap joins the lines that the rail wrapped, so a test can look for a
+// phrase in a line that holds a path. The length of a temp folder differs by
+// machine, so the place of a wrap differs too. Pass text with no color codes.
+func Unwrap(s string) string { return railWrap.ReplaceAllString(s, " ") }
+
 // ColorDeps makes a test behave as if stdout were a color terminal, with a
 // width of cols columns.
 func ColorDeps(d app.Deps, cols int) app.Deps {
