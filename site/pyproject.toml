@@ -1,0 +1,9 @@
+[project]
+name = "cloudkit-site"
+version = "0.0.0"
+description = "The docs site of Cloud Kit, built with Zensical. It is not a package."
+requires-python = ">=3.12"
+dependencies = ["zensical==0.1.7"]
+
+[tool.uv]
+package = false
