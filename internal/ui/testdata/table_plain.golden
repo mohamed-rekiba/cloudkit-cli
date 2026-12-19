@@ -1,0 +1,5 @@
+NAME      STATE    NOTE
+web-1     running  front
+batch     pending
+database  stopped  kept
+cache     unknown  none
