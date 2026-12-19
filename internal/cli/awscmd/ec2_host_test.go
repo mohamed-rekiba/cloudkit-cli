@@ -230,7 +230,7 @@ func TestSetupTwiceChangesNothingTheSecondTime(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("second run: code = %d\n%s", code, errOut)
 	}
-	if got := e.read(t, ".ssh", "config"); strings.Count(got, "Include") != 1 {
+	if got := e.read(t, ".ssh", "config"); strings.Count(got, e.includeLine()+"\n") != 1 { // the temp folder holds the test name, so count whole lines
 		t.Errorf("~/.ssh/config = %q, want one Include line", got)
 	}
 	if got := e.readHostFile(t); got != wantTunnelEntry {

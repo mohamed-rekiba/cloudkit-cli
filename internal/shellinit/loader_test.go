@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -214,7 +215,8 @@ func TestInstallThroughALinkAddsTheLineToTheRealFile(t *testing.T) {
 	if len(left) > 0 {
 		t.Errorf("temp files are left: %v", left)
 	}
-	if fi, err := os.Stat(dest); err != nil || fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix modes: Stat always reports 0666 for a file there.
+	if fi, err := os.Stat(dest); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Errorf("mode of the real file = %v, %v; want 0600 kept", fi.Mode().Perm(), err)
 	}
 	// A second run must find the block and add nothing, so install is safe to

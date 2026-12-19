@@ -291,7 +291,7 @@ func TestLineAndShellFilePaths(t *testing.T) {
 			},
 		},
 		{
-			name: "zsh with XDG_CONFIG_HOME outside the home", goos: "linux", shell: Zsh,
+			name: "zsh with XDG_CONFIG_HOME outside the home", goos: "linux", shell: Zsh, unixPaths: true,
 			setup:    func(w *world) { w.env["XDG_CONFIG_HOME"] = "/xdg/config" },
 			wantFile: func(*world) string { return "/xdg/config/cloudkit/shell/ck.zsh" },
 			wantLine: func(*world) string {

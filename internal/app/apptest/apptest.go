@@ -104,7 +104,9 @@ func LocalDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return dir
+	// Windows reads ./x as well, and a path with no backslash needs no quotes
+	// in the rsync command that a test compares.
+	return filepath.ToSlash(dir)
 }
 
 // ColorDeps makes a test behave as if stdout were a color terminal, with a
