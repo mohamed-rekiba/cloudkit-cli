@@ -1,0 +1,24 @@
+{
+ "title": "The path of one API request to your laptop",
+ "desc": "A client on an allowed IP range calls API Gateway. API Gateway sends the request through a VPC link to the load balancer, which sends it to port 8080 of the EC2 instance. sshd on the instance hands it to the SSM session that ck opened from your laptop, and the session ends at your app on localhost:8080.",
+ "heading": "A request to your laptop",
+ "names": {"you": "Your laptop", "server": "AWS"},
+ "nodes": [
+  {"id": "client", "text": "Client\nAn allowed IP range", "col": 0, "row": 0, "shape": "aws-res-client-light"},
+  {"id": "api", "text": "API Gateway\nChecks the IP range", "col": 1, "row": 0, "shape": "aws-api-gateway"},
+  {"id": "alb", "text": "Load balancer\nReached by a VPC link", "col": 2, "row": 0, "shape": "aws-res-elastic-load-balancing-application-load-balancer"},
+  {"id": "ec2", "text": "EC2 instance\nsshd listens on 8080", "col": 3, "row": 0, "shape": "aws-ec2"},
+  {"id": "ssm", "text": "SSM session\nOpened by ck, out over HTTPS", "col": 3, "row": 1, "shape": "aws-systems-manager"},
+  {"id": "app", "text": "Your app\nlocalhost:8080", "col": 0, "row": 1, "shape": "laptop", "kind": "you"}
+ ],
+ "edges": [
+  {"from": "client", "to": "api", "label": "1 call"},
+  {"from": "api", "to": "alb", "label": "2 VPC link"},
+  {"from": "alb", "to": "ec2", "label": "3 port 8080"},
+  {"from": "ec2", "to": "ssm", "label": "4 reverse forward"},
+  {"from": "ssm", "to": "app", "label": "5 to your app"}
+ ],
+ "groups": [
+  {"label": "Your AWS account", "nodes": ["api", "alb", "ec2", "ssm"], "kind": "server"}
+ ]
+}

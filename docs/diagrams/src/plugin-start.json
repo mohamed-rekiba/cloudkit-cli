@@ -1,0 +1,116 @@
+{
+ "type": "sequence",
+ "title": "ck starts a plugin and calls it",
+ "desc": "ck builds the commands of a plugin from the manifest in plugins.json and starts no program. At the first call, go-plugin checks the SHA-256 of the program, starts it, and reads the handshake line. ck checks the protocol version, calls the cloud over gRPC with mutual TLS, and stops the program when the command ends.",
+ "names": {
+  "server": "Your machine"
+ },
+ "participants": [
+  {
+   "id": "ck",
+   "text": "ck",
+   "kind": "server"
+  },
+  {
+   "id": "store",
+   "text": "plugins.json",
+   "kind": "neutral"
+  },
+  {
+   "id": "plugin",
+   "text": "Plugin program",
+   "kind": "check"
+  }
+ ],
+ "messages": [
+  {
+   "from": "ck",
+   "to": "store",
+   "text": "read the entry",
+   "note": "name, SHA-256, manifest"
+  },
+  {
+   "from": "store",
+   "to": "ck",
+   "text": "the entry",
+   "reply": true
+  },
+  {
+   "from": "ck",
+   "to": "ck",
+   "text": "build the commands",
+   "note": "from the manifest, no start"
+  },
+  {
+   "from": "ck",
+   "to": "ck",
+   "text": "check the SHA-256",
+   "note": "before the start"
+  },
+  {
+   "from": "ck",
+   "to": "plugin",
+   "text": "start the program",
+   "note": "with the cookie and a client certificate"
+  },
+  {
+   "from": "plugin",
+   "to": "ck",
+   "text": "protocol version, address, certificate",
+   "reply": true
+  },
+  {
+   "from": "ck",
+   "to": "plugin",
+   "text": "ls over gRPC",
+   "note": "mutual TLS"
+  },
+  {
+   "from": "plugin",
+   "to": "ck",
+   "text": "the instances",
+   "reply": true
+  },
+  {
+   "from": "ck",
+   "to": "ck",
+   "text": "stop, and name the fix",
+   "tone": "fail"
+  },
+  {
+   "from": "ck",
+   "to": "plugin",
+   "text": "stop the program",
+   "note": "when the command ends"
+  }
+ ],
+ "frames": [
+  {
+   "kind": "alt",
+   "from": 6,
+   "to": 8,
+   "guards": [
+    {
+     "at": 6,
+     "text": "the protocol version matches"
+    },
+    {
+     "at": 8,
+     "text": "else"
+    }
+   ]
+  }
+ ],
+ "activations": [
+  {
+   "on": "ck",
+   "from": 0,
+   "to": 9
+  },
+  {
+   "on": "plugin",
+   "from": 4,
+   "to": 9
+  }
+ ]
+}

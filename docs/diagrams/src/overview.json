@@ -1,0 +1,99 @@
+{
+ "type": "scene",
+ "title": "Cloud Kit in one picture: your machine, ck, the system tools, and the two clouds",
+ "desc": "You type a command in a terminal on your machine. The ck program runs the system tools that you already have: aws, gcloud, ssh, rsync, and session-manager-plugin. The system tools reach AWS and Google Cloud.",
+ "caption": [
+  "Cloud Kit",
+  "one command, the tools you already have, two clouds"
+ ],
+ "zones": [
+  {
+   "at": [
+    -200,
+    -200,
+    960,
+    200
+   ],
+   "kind": "you",
+   "label": "Your machine"
+  }
+ ],
+ "objects": [
+  {
+   "id": "you",
+   "asset": "laptop",
+   "at": [
+    0,
+    0
+   ],
+   "head": "Your terminal",
+   "sub": "you type a command"
+  },
+  {
+   "id": "ck",
+   "asset": "package",
+   "at": [
+    330,
+    0
+   ],
+   "head": "ck",
+   "sub": "one binary, the same flags"
+  },
+  {
+   "id": "tools",
+   "asset": "code",
+   "at": [
+    660,
+    0
+   ],
+   "head": "System tools",
+   "sub": "aws, gcloud, ssh, rsync"
+  },
+  {
+   "id": "aws",
+   "asset": "data-center",
+   "at": [
+    660,
+    -330
+   ],
+   "head": "AWS",
+   "sub": "EC2, ECS, SSM"
+  },
+  {
+   "id": "gcp",
+   "asset": "campus",
+   "at": [
+    660,
+    330
+   ],
+   "head": "Google Cloud",
+   "sub": "GCE, MIG, IAP"
+  }
+ ],
+ "steps": [
+  {
+   "from": "you",
+   "to": "ck",
+   "text": "You type a ck command",
+   "kind": "you"
+  },
+  {
+   "from": "ck",
+   "to": "tools",
+   "text": "ck runs the system tools",
+   "kind": "server"
+  },
+  {
+   "from": "tools",
+   "to": "aws",
+   "text": "aws and session-manager-plugin",
+   "kind": "check"
+  },
+  {
+   "from": "tools",
+   "to": "gcp",
+   "text": "gcloud and ssh",
+   "kind": "check"
+  }
+ ]
+}

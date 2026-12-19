@@ -1,0 +1,103 @@
+{
+ "title": "How a change becomes a release",
+ "desc": "A pull request merges into main. release-please keeps a release pull request open. The owner merges it, and a tag and a GitHub release appear. In the same workflow, goreleaser builds and uploads the files and updates the Homebrew cask, and the workflow attests the files. Users then install with Homebrew, an install script, or ck update.",
+ "heading": "From a merge to an install",
+ "names": {
+  "you": "The owner",
+  "server": "GitHub Actions",
+  "check": "Check"
+ },
+ "nodes": [
+  {
+   "id": "pr",
+   "text": "Pull request merges\nSquash merge into main",
+   "col": 0,
+   "row": 0,
+   "shape": "terminal",
+   "kind": "neutral",
+   "tag": "A CONTRIBUTOR"
+  },
+  {
+   "id": "rp",
+   "text": "release-please\nKeeps a release\npull request open",
+   "col": 1,
+   "row": 0,
+   "kind": "server"
+  },
+  {
+   "id": "merge",
+   "text": "Owner merges it\nThe release\npull request",
+   "col": 2,
+   "row": 0,
+   "shape": "manual-operation",
+   "kind": "you"
+  },
+  {
+   "id": "tag",
+   "text": "Tag and release\nOn GitHub",
+   "col": 3,
+   "row": 0,
+   "kind": "server"
+  },
+  {
+   "id": "gr",
+   "text": "goreleaser\nBuilds and uploads\narchives, checksums, SBOM",
+   "col": 3,
+   "row": 1,
+   "kind": "server"
+  },
+  {
+   "id": "att",
+   "text": "Attestations\nSigned for each\narchive and checksums",
+   "col": 1,
+   "row": 1,
+   "kind": "check"
+  },
+  {
+   "id": "tap",
+   "text": "Homebrew cask\nUpdated in the tap\nwith an Octo STS token",
+   "col": 2,
+   "row": 1,
+   "kind": "server"
+  },
+  {
+   "id": "users",
+   "text": "Users install\nbrew, install script,\nor ck update",
+   "col": 0,
+   "row": 1,
+   "shape": "terminal",
+   "kind": "neutral",
+   "tag": "A USER"
+  }
+ ],
+ "edges": [
+  {
+   "from": "pr",
+   "to": "rp"
+  },
+  {
+   "from": "rp",
+   "to": "merge"
+  },
+  {
+   "from": "merge",
+   "to": "tag"
+  },
+  {
+   "from": "tag",
+   "to": "gr"
+  },
+  {
+   "from": "gr",
+   "to": "tap"
+  },
+  {
+   "from": "tap",
+   "to": "att"
+  },
+  {
+   "from": "att",
+   "to": "users"
+  }
+ ]
+}

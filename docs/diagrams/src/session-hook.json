@@ -1,0 +1,31 @@
+{
+ "type": "sequence",
+ "title": "A session command and the prompt hook",
+ "desc": "You run a session command in a terminal. The command logs in, then writes the session file and the pending file of that terminal. When the command ends, the prompt hook of the shell finds the pending file, loads its export lines, removes it, and draws the prompt with the session in front.",
+ "names": {"you": "You", "server": "Cloud Kit"},
+ "participants": [
+  {"id": "you", "text": "You", "kind": "you", "icon": "user"},
+  {"id": "shell", "text": "The shell", "kind": "you", "icon": "laptop", "tag": "YOUR TERMINAL"},
+  {"id": "ck", "text": "ck", "kind": "server", "icon": "processor"},
+  {"id": "state", "text": "State folder", "kind": "server", "icon": "folder", "tag": "ON DISK"}
+ ],
+ "messages": [
+  {"from": "you", "to": "shell", "text": "ck aws session my-profile"},
+  {"from": "shell", "to": "ck", "text": "run the command", "note": "CK_SHELL_PID names this terminal"},
+  {"from": "ck", "to": "ck", "text": "log in, and read the account"},
+  {"from": "ck", "to": "state", "text": "write the session file", "note": "4242.json"},
+  {"from": "ck", "to": "state", "text": "write the pending file", "note": "4242.pending.zsh"},
+  {"from": "ck", "to": "shell", "text": "the result box, and exit 0", "reply": true, "tone": "pass"},
+  {"from": "shell", "to": "state", "text": "before the prompt: look for the file"},
+  {"from": "state", "to": "shell", "text": "the export lines", "reply": true},
+  {"from": "shell", "to": "shell", "text": "load the lines, remove the file"},
+  {"from": "shell", "to": "you", "text": "the prompt, with the session", "reply": true, "note": "[my-profile:us-east-1]"}
+ ],
+ "frames": [
+  {"kind": "opt", "from": 7, "to": 8, "guards": [{"at": 7, "text": "a pending file exists"}]}
+ ],
+ "activations": [
+  {"on": "ck", "from": 1, "to": 5},
+  {"on": "shell", "from": 6, "to": 9}
+ ]
+}
