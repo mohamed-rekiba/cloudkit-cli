@@ -1,0 +1,15 @@
+# Generates the Go code of the plugin protocol into internal/plugin/cloudv1.
+# Run it with `make proto`. `make proto-check` fails when the committed code
+# differs from this output. The generators run through `go run` at a fixed
+# version, so no global install is needed.
+# The first plugin writes the message types. The second writes the gRPC
+# client and server. Both use module=, so the go_package of the .proto file
+# maps to a folder in this repo.
+version: v2
+plugins:
+  - local: [go, run, google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12]
+    out: .
+    opt: module=github.com/mohamed-rekiba/cloudkit-cli
+  - local: [go, run, google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2]
+    out: .
+    opt: module=github.com/mohamed-rekiba/cloudkit-cli

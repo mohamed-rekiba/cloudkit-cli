@@ -1,0 +1,419 @@
+// The protocol between ck and a cloud plugin. Each rpc maps to one method of
+// the cloud part interfaces in internal/job. The plugin answers over gRPC,
+// through hashicorp/go-plugin.
+//
+// ProtocolVersion in internal/plugin numbers the protocol in the go-plugin
+// handshake. A change that a plugin built for the old number cannot read
+// raises that number and moves to a new package, such as ck.cloud.v2.
+syntax = "proto3";
+
+package ck.cloud.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/mohamed-rekiba/cloudkit-cli/internal/plugin/cloudv1;cloudv1";
+
+service Cloud {
+  // Describe lets the plugin introduce itself. `ck plugin add` saves the answer
+  // in plugins.json, so ck can build the commands without a start. `ck doctor`
+  // asks again.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+
+  // Finder: list and find instances.
+  rpc List(ListRequest) returns (ListResponse);
+  rpc Find(FindRequest) returns (FindResponse);
+  rpc Place(PlaceRequest) returns (PlaceResponse);
+
+  // Power: start, stop, and restart.
+  rpc Power(PowerRequest) returns (PowerResponse);
+  rpc Waits(WaitsRequest) returns (WaitsResponse);
+
+  // Shell: the command that opens a shell.
+  rpc Shell(ShellRequest) returns (ShellResponse);
+
+  // Forwarder: port forward commands and login.
+  rpc Destination(DestinationRequest) returns (DestinationResponse);
+  rpc ForwardCommand(ForwardCommandRequest) returns (ForwardCommandResponse);
+  rpc Login(LoginRequest) returns (LoginResponse);
+
+  // SSH: the calls that tunnel and sync need (the sshrun.Reacher part).
+  rpc CheckHost(CheckHostRequest) returns (CheckHostResponse);
+  rpc CheckCredentials(CheckCredentialsRequest) returns (CheckCredentialsResponse);
+  rpc LookupIP(LookupIPRequest) returns (LookupIPResponse);
+  rpc Addresses(AddressesRequest) returns (AddressesResponse);
+  rpc PushKey(PushKeyRequest) returns (PushKeyResponse);
+  rpc KeyFile(KeyFileRequest) returns (KeyFileResponse);
+
+  // Hoster: the defaults and the plan of a host entry.
+  rpc DefaultHost(DefaultHostRequest) returns (DefaultHostResponse);
+  rpc DefaultUser(DefaultUserRequest) returns (DefaultUserResponse);
+  rpc HostPlan(HostPlanRequest) returns (HostPlanResponse);
+
+  // Preparer is optional. Describe says whether the plugin has it.
+  rpc Script(ScriptRequest) returns (ScriptResponse);
+  rpc Prepare(PrepareRequest) returns (PrepareResponse);
+  rpc RunSetup(RunSetupRequest) returns (RunSetupResponse);
+
+  // Proxier is optional. Describe says whether the plugin has it.
+  rpc Proxy(ProxyRequest) returns (ProxyResponse);
+  rpc CheckProxy(CheckProxyRequest) returns (CheckProxyResponse);
+
+  // Check for `ck doctor`.
+  rpc HostNameProblem(HostNameProblemRequest) returns (HostNameProblemResponse);
+}
+
+// Types that many messages share.
+
+message Instance {
+  string cloud = 1;
+  string name = 2;
+  string id = 3;
+  string state = 4;
+  string type = 5;
+  string private_ip = 6;
+  string public_ip = 7;
+  string zone = 8;
+  google.protobuf.Timestamp created = 9;
+  map<string, string> labels = 10;
+}
+
+message StringList {
+  repeated string values = 1;
+}
+
+// Values maps the name of a flag to the values the user gave it. A flag can
+// repeat, so each name holds a list.
+message Values {
+  map<string, StringList> flags = 1;
+}
+
+message Flag {
+  string job = 1;
+  string name = 2;
+  string usage = 3;
+  string type = 4;
+  string default = 5;
+  repeated string exclusive = 6;
+}
+
+message Tool {
+  string name = 1;
+  string hint = 2;
+}
+
+message Text {
+  string short = 1;
+  string long = 2;
+  string example = 3;
+  string wait = 4;
+}
+
+message Info {
+  string key = 1;
+  string badge = 2;
+  string group = 3;
+  string path = 4;
+  string short = 5;
+  string long = 6;
+  repeated Tool tools = 7;
+  bool calls_tool = 8;
+  bool complete_ids = 9;
+  bool own_key = 10;
+  string host_help = 11;
+  string user_help = 12;
+  string port_via = 13;
+  map<string, Text> text = 14;
+  string via = 16;
+  // Field 15 (tunnel_host) is gone: the rpc DefaultHost(tunnel) replaced it.
+  // Never reuse the number, or an old plugin would misread the new value.
+  reserved 15;
+  reserved "tunnel_host";
+}
+
+message Command {
+  string tool = 1;
+  repeated string args = 2;
+}
+
+message Forward {
+  int64 remote = 1;
+  int64 local = 2;
+  string host = 3;
+  Values opts = 4;
+}
+
+message Host {
+  string alias = 1;
+  string host_name = 2;
+  string user = 3;
+  string proxy_command = 4;
+  repeated string identity_files = 5;
+  repeated RemoteForward remote_forwards = 6;
+}
+
+message RemoteForward {
+  string bind = 1;
+  string port = 2;
+  string target = 3;
+}
+
+message ChangeField {
+  string key = 1;
+  string header = 2;
+  oneof value {
+    string text = 3;
+    bool flag = 4;
+    int64 integer = 5;
+    double number = 6;
+  }
+}
+
+message Change {
+  string previous = 1;
+  string current = 2;
+  string note = 3;
+  repeated ChangeField fields = 4;
+}
+
+message HostParams {
+  string host = 1;
+  string user = 2;
+  bool tunnel = 3;
+  int64 port = 4;
+}
+
+message HostEntry {
+  string host = 1;
+  repeated Option options = 2;
+}
+
+message Option {
+  string key = 1;
+  string value = 2;
+}
+
+message PrepareParams {
+  string user = 1;
+  int64 port = 2;
+}
+
+// One request and one response for each rpc.
+
+message DescribeRequest {}
+
+message DescribeResponse {
+  Info info = 1;
+  repeated Flag flags = 2;
+  bool has_preparer = 3;
+  bool has_proxier = 4;
+  // version is the version of the plugin program. `ck plugin ls` shows it.
+  string version = 5;
+}
+
+message ListRequest {
+  string state = 1;
+  Values opts = 2;
+}
+
+message ListResponse {
+  repeated Instance instances = 1;
+}
+
+message FindRequest {
+  string ref = 1;
+}
+
+message FindResponse {
+  repeated Instance instances = 1;
+}
+
+message PlaceRequest {}
+
+message PlaceResponse {
+  string place = 1;
+}
+
+message PowerRequest {
+  Instance instance = 1;
+  string action = 2;
+  bool wait = 3;
+}
+
+message PowerResponse {
+  Change change = 1;
+}
+
+message WaitsRequest {
+  string action = 1;
+  bool wait = 2;
+}
+
+message WaitsResponse {
+  bool waits = 1;
+}
+
+message ShellRequest {
+  Instance instance = 1;
+  string command = 2;
+  Values opts = 3;
+}
+
+message ShellResponse {
+  Command command = 1;
+}
+
+message DestinationRequest {
+  Forward forward = 1;
+}
+
+message DestinationResponse {
+  Forward forward = 1;
+}
+
+message ForwardCommandRequest {
+  Instance instance = 1;
+  Forward forward = 2;
+}
+
+message ForwardCommandResponse {
+  Command command = 1;
+}
+
+message LoginRequest {}
+
+message LoginResponse {}
+
+message CheckHostRequest {
+  Host host = 1;
+}
+
+message CheckHostResponse {}
+
+message CheckCredentialsRequest {
+  Host host = 1;
+}
+
+message CheckCredentialsResponse {}
+
+message LookupIPRequest {
+  Host host = 1;
+}
+
+message LookupIPResponse {
+  string address = 1;
+  bool private = 2;
+}
+
+message AddressesRequest {
+  Host host = 1;
+}
+
+message AddressesResponse {
+  string private = 1;
+  string public = 2;
+}
+
+message PushKeyRequest {
+  Host host = 1;
+  string user = 2;
+  string public_key = 3;
+}
+
+message PushKeyResponse {}
+
+message KeyFileRequest {}
+
+message KeyFileResponse {
+  string path = 1;
+}
+
+message DefaultHostRequest {
+  bool tunnel = 1;
+}
+
+message DefaultHostResponse {
+  string host = 1;
+}
+
+message DefaultUserRequest {
+  bool tunnel = 1;
+}
+
+message DefaultUserResponse {
+  string user = 1;
+  string note = 2;
+}
+
+message HostPlanRequest {
+  Instance instance = 1;
+  HostParams params = 2;
+}
+
+message HostPlanResponse {
+  HostEntry entry = 1;
+  // Field 2 (key) is gone: Info.own_key says that `host add` makes the key
+  // pair. Never reuse the number.
+  reserved 2;
+  reserved "key";
+  string key_file = 3;
+  string note = 4;
+  string warning = 5;
+}
+
+message ScriptRequest {
+  PrepareParams params = 1;
+}
+
+message ScriptResponse {
+  string script = 1;
+}
+
+message PrepareRequest {
+  Instance instance = 1;
+  PrepareParams params = 2;
+}
+
+message PrepareResponse {
+  // token names the prepared run. The client sends it back in RunSetup,
+  // because a func cannot cross gRPC.
+  string token = 1;
+  string script = 2;
+  repeated string plan = 3;
+  string place = 4;
+  string policy = 5;
+}
+
+message RunSetupRequest {
+  string token = 1;
+}
+
+message RunSetupResponse {
+  string stdout = 1;
+  string stderr = 2;
+}
+
+message ProxyRequest {
+  string instance = 1;
+  string port = 2;
+  string user = 3;
+  string public_key = 4;
+}
+
+message ProxyResponse {
+  Command command = 1;
+}
+
+message CheckProxyRequest {
+  string instance = 1;
+  string port = 2;
+}
+
+message CheckProxyResponse {}
+
+message HostNameProblemRequest {
+  string name = 1;
+}
+
+message HostNameProblemResponse {
+  string problem = 1;
+}
