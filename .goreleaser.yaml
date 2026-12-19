@@ -1,0 +1,106 @@
+# goreleaser builds the release files and uploads them. release-please makes
+# the tag and the release first, and writes CHANGELOG.md. The release workflow
+# runs this file.
+version: 2
+
+project_name: cloudkit
+
+builds:
+  - id: cloudkit
+    main: ./cmd/ck
+    # The command is ck. The product, the archives, and the cask keep the
+    # name cloudkit. See docs/adr/0006-command-name-ck.md. goreleaser adds
+    # .exe to the name on Windows.
+    binary: ck
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }} -X main.date={{ .CommitDate }}
+    # The commit time, not the build time, so a rebuild gives the same bytes.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+  # Windows has its own build and its own archive, so the Homebrew cask can
+  # name the archive of Linux and macOS only. See docs/adr/0007-windows-support.md.
+  - id: cloudkit-windows
+    main: ./cmd/ck
+    binary: ck
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }} -X main.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: cloudkit
+    ids: [cloudkit]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+  # A zip file, because Windows has tar but users expect a zip.
+  - id: cloudkit-windows
+    ids: [cloudkit-windows]
+    formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+# checksums.txt is the file that the install scripts and `ck update` read.
+checksum:
+  name_template: checksums.txt
+
+# An SBOM lists the parts of each archive. It needs syft on the runner.
+sboms:
+  - id: archive
+    artifacts: archive
+
+# release-please writes the changelog and the release notes.
+changelog:
+  disable: true
+
+# release-please made the release, so goreleaser adds files to it and keeps
+# its notes.
+release:
+  mode: keep-existing
+
+homebrew_casks:
+  - name: cloudkit
+    # Not the archive of Windows: a cask installs on macOS and Linux only.
+    ids: [cloudkit]
+    repository:
+      owner: mohamed-rekiba
+      name: homebrew-tap
+      # The release job gets this token from Octo STS. See docs/repo-settings.md.
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    homepage: https://github.com/mohamed-rekiba/cloudkit-cli
+    description: One command for AWS and GCP sessions, instances, tunnels, and file syncs
+    license: MIT
+    # The cask cannot edit a startup file, so it tells the user the command.
+    caveats: |
+      To load ck in your shell, run: ck shell install
+    binaries: [ck]
+    dependencies:
+      - cask: session-manager-plugin
+    generate_completions_from_executable:
+      args: [completion]
+      shell_parameter_format: cobra
+      shells: [bash, zsh, fish]
+    hooks:
+      post:
+        # The binary is not signed by Apple, so macOS blocks it until the
+        # quarantine bit is removed.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ck"]
+          end

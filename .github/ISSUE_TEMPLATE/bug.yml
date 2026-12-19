@@ -1,0 +1,31 @@
+name: Bug
+description: Cloud Kit does the wrong thing
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `ck version`
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you ran
+      description: The command and its output. Remove account IDs, profile names, and keys first.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `ck doctor`
+      description: Remove account IDs, profile names, and keys first.
+      render: shell
