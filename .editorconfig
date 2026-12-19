@@ -1,4 +1,4 @@
-# EditorConfig — https://editorconfig.org
+# EditorConfig: https://editorconfig.org
 root = true
 
 [*]
@@ -11,5 +11,6 @@ trim_trailing_whitespace = true
 [*.sh]
 indent_size = 2
 
+# Markdown uses two trailing spaces for a line break, so it keeps them.
 [*.{md,yml,yaml}]
 trim_trailing_whitespace = false

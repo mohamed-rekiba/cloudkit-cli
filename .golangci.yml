@@ -1,0 +1,159 @@
+# The lint of Cloud Kit. `make lint` and CI run it. CONTRIBUTING.md lists the
+# rules in plain words.
+version: "2"
+
+linters:
+  # Each linter is listed on purpose, so a new default of golangci-lint
+  # cannot fail the build by surprise.
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - revive
+    - gosec
+    - nolintlint
+    - ineffassign
+    - unused
+    - perfsprint
+    - depguard
+    - forbidigo
+    - dupl
+  settings:
+    dupl:
+      # A clone of this many tokens fails the lint. A second copy of a block
+      # is a bug: move it to one function.
+      threshold: 75
+    nolintlint:
+      # Each //nolint names the linter and gives its reason on the same line.
+      require-explanation: true
+      require-specific: true
+    depguard:
+      # Each rule keeps a package out of a layer. The layers go one way: cli,
+      # then awscmd and gcpcmd, then job, then doctor, then app and ui. The
+      # cloud packages sit beside job. A rule with !$test in files lets a test
+      # file import what it needs.
+      rules:
+        terminal-only-in-ui:
+          list-mode: lax
+          files: ["!$test", "!**/internal/ui/**"]
+          deny:
+            - pkg: charm.land/huh
+              desc: only internal/ui reads from the terminal
+        process-only-in-run:
+          list-mode: lax
+          # go-plugin starts the program of a plugin itself, and takes an
+          # *exec.Cmd, so launch.go builds one. plugintest/build.go runs
+          # `go build` for the test plugin. No other file starts a process.
+          files: ["!$test", "!**/internal/run/**", "!**/internal/plugin/launch.go", "!**/internal/plugin/plugintest/build.go"]
+          deny:
+            - pkg: os/exec
+              desc: only internal/run starts a process
+        sdk-only-in-cloud:
+          list-mode: lax
+          files: ["!$test", "!**/internal/cloud/**"]
+          deny:
+            - pkg: github.com/aws/aws-sdk-go-v2
+              desc: only internal/cloud/aws calls the AWS SDK
+        cloud-imports-no-command-package:
+          list-mode: lax
+          files: ["**/internal/cloud/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/cli
+              desc: internal/cloud holds SDK calls, and imports no command package
+        cloud-imports-no-upper-layer:
+          list-mode: lax
+          files: ["**/internal/cloud/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/job
+              desc: internal/cloud sits beside job and imports only run, sshrun, sshsetup, and ui
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/app
+              desc: internal/cloud sits beside job and imports only run, sshrun, sshsetup, and ui
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/doctor
+              desc: internal/cloud sits beside job and imports only run, sshrun, sshsetup, and ui
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/session
+              desc: internal/cloud sits beside job and imports only run, sshrun, sshsetup, and ui
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/shellinit
+              desc: internal/cloud sits beside job and imports only run, sshrun, sshsetup, and ui
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/plugin
+              desc: internal/cloud sits beside job and imports only run, sshrun, sshsetup, and ui
+        app-imports-no-doctor-or-job:
+          list-mode: lax
+          files: ["**/internal/app/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/job
+              desc: internal/app sits below internal/job and imports no job package
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/doctor
+              desc: internal/app sits below internal/doctor and imports no doctor package
+        doctor-imports-no-job:
+          list-mode: lax
+          files: ["**/internal/doctor/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/job
+              desc: internal/doctor sits below internal/job and imports no job package
+        job-and-app-import-no-command-package:
+          list-mode: lax
+          files: ["**/internal/job/**", "**/internal/app/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/cli
+              desc: internal/job and internal/app import no command package
+        awscmd-does-not-import-gcpcmd:
+          list-mode: lax
+          files: ["**/internal/cli/awscmd/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/cli/gcpcmd
+              desc: a cloud command package imports no other cloud command package
+        gcpcmd-does-not-import-awscmd:
+          list-mode: lax
+          files: ["**/internal/cli/gcpcmd/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal/cli/awscmd
+              desc: a cloud command package imports no other cloud command package
+        bottom-layers-import-no-internal-package:
+          list-mode: lax
+          files: ["!$test", "**/internal/run/**", "**/internal/text/**", "**/internal/cmdtag/**"]
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal
+              desc: internal/run, internal/text, and internal/cmdtag are the bottom layer and import no other internal package
+        ui-imports-only-text:
+          list-mode: lax
+          files: ["!$test", "**/internal/ui/**"]
+          allow:
+            - github.com/mohamed-rekiba/cloudkit-cli/internal/text
+          deny:
+            - pkg: github.com/mohamed-rekiba/cloudkit-cli/internal
+              desc: internal/ui imports only internal/text of this module
+    forbidigo:
+      # Types are on, so a pattern can name a method of a type, as the ui
+      # rules below do.
+      analyze-types: true
+      forbid:
+        - pattern: '^os\.Exit$'
+          msg: only cmd/ck/main.go calls os.Exit
+        # internal/ui draws the rail (docs/screens.md). These names belong to the
+        # panel look, so lint forbids them.
+        - pattern: '^\(\*github\.com/mohamed-rekiba/cloudkit-cli/internal/ui\.UI\)\.(Banner|BannerCloud|Panel|Card|Footer|Steps|Screen|Spinner|Choose|Mark)$'
+          msg: the panel look is gone. Use Begin, Rows, Result, Wait, End, and ChooseRow of internal/ui
+        - pattern: '^ui\.(Step|Group|Screen)$'
+          msg: the panel look is gone. Use ui.Row, and the rail of internal/ui
+  exclusions:
+    presets:
+      # Skips the unchecked errors of calls such as Close and Print, which a
+      # caller cannot act on.
+      - std-error-handling
+    rules:
+      # main.go is the one file that calls os.Exit.
+      - path: cmd/ck/main\.go
+        linters: [forbidigo]
+
+# gofmt and goimports run in `golangci-lint run`, and the gofmt hook of
+# pre-commit also writes the fix.
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      # Imports of this module form their own group, after the other imports.
+      local-prefixes:
+        - github.com/mohamed-rekiba/cloudkit-cli
