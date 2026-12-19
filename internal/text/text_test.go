@@ -20,6 +20,20 @@ func TestPlural(t *testing.T) {
 	}
 }
 
+// An rsync count is an int64. Plural takes it as it is, so no caller narrows
+// a count to int.
+func TestPluralTakesAnInt64(t *testing.T) {
+	cases := []struct {
+		n    int64
+		want string
+	}{{0, "files"}, {1, "file"}, {1 << 40, "files"}}
+	for _, c := range cases {
+		if got := Plural(c.n, "file"); got != c.want {
+			t.Errorf("Plural(int64 %d) = %q, want %q", c.n, got, c.want)
+		}
+	}
+}
+
 func TestJoinSkipsEmptyParts(t *testing.T) {
 	cases := []struct {
 		name  string

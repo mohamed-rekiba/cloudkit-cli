@@ -9,8 +9,10 @@ import (
 )
 
 // Plural returns one when n is 1, and one with an s added otherwise. It
-// fits regular nouns only. The caller prints the count.
-func Plural(n int, one string) string {
+// fits regular nouns only. The caller prints the count. It takes an int64 as
+// well, because a count that rsync prints can pass the range of an int on a
+// 32-bit build, and a narrowing conversion could turn it into 1.
+func Plural[N ~int | ~int64](n N, one string) string {
 	if n == 1 {
 		return one
 	}

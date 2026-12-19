@@ -467,7 +467,7 @@ func (s *Status) render() string {
 		if s.hasLast {
 			parts = append(parts, "last sync "+s.last.At.Format("15:04"))
 			if s.last.Files >= 0 {
-				parts = append(parts, fmt.Sprintf("%d %s", s.last.Files, text.Plural(int(s.last.Files), "file")))
+				parts = append(parts, fmt.Sprintf("%d %s", s.last.Files, text.Plural(s.last.Files, "file")))
 			}
 			if s.last.Bytes >= 0 {
 				parts = append(parts, FormatBytes(s.last.Bytes))
