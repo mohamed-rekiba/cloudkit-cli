@@ -235,6 +235,13 @@ func (e Env) nixStore() string {
 	return defaultNixStore
 }
 
+// inDir reports whether path is dir or is under it. It splits on the
+// separator of the OS, so a Windows path with backslashes matches too.
+func inDir(path, dir string) bool {
+	sep := string(filepath.Separator)
+	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, sep)+sep)
+}
+
 // inspectLink follows the whole chain of links of path and says whether `ck`
 // may edit the file at the end.
 func inspectLink(path, nixStore string) linkInfo {
@@ -250,7 +257,7 @@ func inspectLink(path, nixStore string) linkInfo {
 	switch {
 	case !fi.Mode().IsRegular():
 		li.NoEdit = "the link does not point to a regular file"
-	case resolved == nixStore || strings.HasPrefix(resolved, strings.TrimSuffix(nixStore, "/")+"/"):
+	case inDir(resolved, nixStore):
 		li.NoEdit = "a tool such as Nix builds the file, so a change does not last"
 	default:
 		w, err := os.OpenFile(resolved, os.O_WRONLY, 0)
@@ -295,7 +302,7 @@ func inspectLinkedFolder(path, nixStore string) linkInfo {
 	switch {
 	case err != nil || !fi.IsDir():
 		return linkInfo{NoEdit: "the link does not point to a folder"}
-	case realDir == nixStore || strings.HasPrefix(realDir, strings.TrimSuffix(nixStore, "/")+"/"):
+	case inDir(realDir, nixStore):
 		return linkInfo{Real: realFile, NoEdit: "a tool such as Nix builds the folder, so a change does not last"}
 	case fi.Mode().Perm()&0o200 == 0:
 		return linkInfo{Real: realFile, NoEdit: "you cannot write in the folder"}
