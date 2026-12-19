@@ -453,8 +453,9 @@ func (f finder) defaultRC() (path, why string, err error) {
 // line is the line that loads the shell file. It has a guard, so a missing
 // file does not print an error at each start. A path that has a character
 // that the line cannot quote is an error and is never guessed. A path under
-// the home folder uses $HOME. On Windows a path under %APPDATA% uses
-// $env:APPDATA.
+// the home folder uses $HOME. On Windows the bash and zsh line is for Git
+// Bash: the path has forward slashes, as the Include line of SSH has. A
+// PowerShell path under %APPDATA% uses $env:APPDATA.
 func (f finder) line() (string, error) {
 	file := f.shellFile()
 	if f.shell == PowerShell {
@@ -470,14 +471,36 @@ func (f finder) line() (string, error) {
 		}
 		return psLine("'" + file + "'"), nil
 	}
-	ref := file
-	if h := f.dirs.Home; strings.HasPrefix(file, h+"/") {
-		ref = "$HOME/" + strings.TrimPrefix(file, h+"/")
+	ref, home := file, f.dirs.Home
+	if f.dirs.Windows || filepath.Separator == '\\' {
+		// Git Bash reads C:/Users/me, and its $HOME is /c/Users/me. $HOME/x
+		// works in Git Bash and for a native program, so the line uses it.
+		// A test may build Unix dirs on a Windows host, and then the paths
+		// still have backslashes.
+		ref, home = strings.ReplaceAll(file, `\`, "/"), strings.ReplaceAll(home, `\`, "/")
+	}
+	if rel, ok := cutHome(ref, home, f.dirs.Windows); ok {
+		ref = "$HOME/" + rel
 	}
 	if strings.ContainsAny(strings.ReplaceAll(ref, "$HOME", ""), "\"$`\\\n") {
 		return "", fmt.Errorf("the path %s has a character that the line cannot hold", file)
 	}
 	return `[ -f "` + ref + `" ] && source "` + ref + `"`, nil
+}
+
+// cutHome returns the part of file after the home folder, when file is under
+// it. Both paths hold forward slashes. The paths of Windows ignore the case.
+func cutHome(file, home string, fold bool) (string, bool) {
+	home = strings.TrimRight(home, "/")
+	n := len(home) + 1
+	if home == "" || len(file) < n || file[n-1] != '/' {
+		return "", false
+	}
+	same := file[:n-1] == home
+	if fold {
+		same = strings.EqualFold(file[:n-1], home)
+	}
+	return file[n:], same
 }
 
 // psLine builds the PowerShell form of the guarded line.

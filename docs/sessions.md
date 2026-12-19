@@ -223,7 +223,7 @@ A variable with no value is not set for the tool. Tab completion of the pass-thr
 
 ## Install the shell file
 
-`ck shell install [shell]` writes the shell file, then adds one marked line to a startup file that loads it. The shell is the argument (`zsh`, `bash`, or `powershell`). With no argument, it is PowerShell on Windows, else the shell in `SHELL`.
+`ck shell install [shell]` writes the shell file, then adds one marked line to a startup file that loads it. The shell is the argument (`zsh`, `bash`, or `powershell`). With no argument, it is PowerShell on Windows, else the shell in `SHELL`. On Windows, `bash` and `zsh` work in Git Bash: name the shell, as in `ck shell install bash`.
 
 ```sh
 ck shell install
@@ -255,6 +255,8 @@ The startup line sits between two markers:
 ```
 
 For PowerShell the line is `if (Test-Path "<file>") { . "<file>" }`.
+
+On Windows, the `bash` and `zsh` line is for Git Bash, and the path in it has forward slashes, as the `Include` line of SSH has. A path under the home folder uses `$HOME`: Git Bash sets `$HOME` to `/c/Users/<name>`, and `$HOME/AppData/Roaming/cloudkit/shell/ck.zsh` also works there. A path outside the home folder is written in full, as `D:/Data/cloudkit/shell/ck.zsh`.
 
 The command picks the target in this order:
 

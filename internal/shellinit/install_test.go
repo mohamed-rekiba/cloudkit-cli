@@ -273,6 +273,8 @@ func TestLineAndShellFilePaths(t *testing.T) {
 		setup    func(w *world)
 		wantFile func(w *world) string
 		wantLine func(w *world) string
+		// unixPaths marks a case that needs a Unix temp folder.
+		unixPaths bool
 	}{
 		{
 			name: "zsh", goos: "linux", shell: Zsh,
@@ -305,7 +307,7 @@ func TestLineAndShellFilePaths(t *testing.T) {
 			},
 		},
 		{
-			name: "PowerShell on Linux", goos: "linux", shell: PowerShell,
+			name: "PowerShell on Linux", goos: "linux", shell: PowerShell, unixPaths: true,
 			wantFile: func(w *world) string { return w.path(".config", "cloudkit", "shell", "ck.ps1") },
 			wantLine: func(*world) string {
 				return `if (Test-Path "$HOME/.config/cloudkit/shell/ck.ps1") { . "$HOME/.config/cloudkit/shell/ck.ps1" }`
@@ -315,6 +317,9 @@ func TestLineAndShellFilePaths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			if tt.unixPaths && runtime.GOOS == "windows" {
+				t.Skip("PowerShell on Linux has a Unix home folder, and a Windows host has none") // an OS-design guard
+			}
 			w := newWorld(t, tt.goos)
 			if tt.setup != nil {
 				tt.setup(w)
@@ -329,6 +334,75 @@ func TestLineAndShellFilePaths(t *testing.T) {
 			wantBlock := "# >>> Cloud Kit >>>\n" + p.Line + "\n# <<< Cloud Kit <<<\n"
 			if p.Block != wantBlock {
 				t.Errorf("Block = %q, want %q", p.Block, wantBlock)
+			}
+		})
+	}
+}
+
+// A bash or zsh line on Windows is for Git Bash. It holds forward slashes,
+// and a path under the home folder uses $HOME.
+func TestLineOnWindowsHoldsForwardSlashes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+		fail bool
+	}{
+		{
+			name: "under the home folder through APPDATA",
+			env:  map[string]string{"USERPROFILE": `C:\Users\me`, "APPDATA": `C:\Users\me\AppData\Roaming`},
+			want: `[ -f "$HOME/AppData/Roaming/cloudkit/shell/ck.zsh" ] && source "$HOME/AppData/Roaming/cloudkit/shell/ck.zsh"`,
+		},
+		{
+			name: "under the home folder without APPDATA",
+			env:  map[string]string{"USERPROFILE": `C:\Users\me`},
+			want: `[ -f "$HOME/AppData/Roaming/cloudkit/shell/ck.zsh" ] && source "$HOME/AppData/Roaming/cloudkit/shell/ck.zsh"`,
+		},
+		{
+			name: "the home folder with a different case",
+			env:  map[string]string{"USERPROFILE": `c:\users\me`, "APPDATA": `C:\Users\me\AppData\Roaming`},
+			want: `[ -f "$HOME/AppData/Roaming/cloudkit/shell/ck.zsh" ] && source "$HOME/AppData/Roaming/cloudkit/shell/ck.zsh"`,
+		},
+		{
+			name: "outside the home folder",
+			env:  map[string]string{"USERPROFILE": `C:\Users\me`, "APPDATA": `D:\Data\Roaming`},
+			want: `[ -f "D:/Data/Roaming/cloudkit/shell/ck.zsh" ] && source "D:/Data/Roaming/cloudkit/shell/ck.zsh"`,
+		},
+		{
+			name: "a home folder that only starts with the same letters",
+			env:  map[string]string{"USERPROFILE": `C:\Users\me`, "APPDATA": `C:\Users\me2\AppData`},
+			want: `[ -f "C:/Users/me2/AppData/cloudkit/shell/ck.zsh" ] && source "C:/Users/me2/AppData/cloudkit/shell/ck.zsh"`,
+		},
+		{
+			name: "a dollar sign in the path",
+			env:  map[string]string{"USERPROFILE": `C:\Users\me`, "APPDATA": `D:\Data$1`},
+			fail: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := Env{GOOS: "windows", Getenv: func(k string) string { return tt.env[k] }}
+			for _, shell := range []string{Zsh, Bash} {
+				f, err := newFinder(env, shell)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := f.line()
+				if tt.fail {
+					if err == nil {
+						t.Errorf("%s: line = %q, want an error", shell, got)
+					}
+					continue
+				}
+				if err != nil {
+					t.Fatalf("%s: %v", shell, err)
+				}
+				want := strings.ReplaceAll(tt.want, "ck.zsh", "ck."+shell)
+				if got != want {
+					t.Errorf("%s: line = %q, want %q", shell, got, want)
+				}
 			}
 		})
 	}
