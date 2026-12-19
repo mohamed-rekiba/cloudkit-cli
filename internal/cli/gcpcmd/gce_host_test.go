@@ -11,11 +11,14 @@ import (
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/app/apptest"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/job"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshsetup"
 )
 
 // gceSetupEnv is a fake home folder with a fake gcloud and a fake ssh -G.
 type gceSetupEnv struct {
 	home string
+	// dirs holds the SSH folders as the product finds them. They differ by OS.
+	dirs sshsetup.Dirs
 	deps Deps
 	r    *run.Fake
 }
@@ -26,13 +29,13 @@ type gceSetupEnv struct {
 func newGCESetupEnv(t *testing.T) *gceSetupEnv {
 	t.Helper()
 	home := t.TempDir()
-	e := &gceSetupEnv{home: home}
+	e := &gceSetupEnv{home: home, dirs: apptest.HostDirs(t, home)}
 	instance := instanceJSON("my-instance", "1111", "us-central1-a", "RUNNING", "10.0.0.2", "", "{}")
 	e.r = &run.Fake{Handle: func(_ context.Context, c run.Cmd) run.Result {
 		args := strings.Join(c.Args, " ")
 		switch {
 		case c.Name == "ssh" && len(c.Args) == 2 && c.Args[0] == "-G":
-			text, err := os.ReadFile(filepath.Join(home, ".config", "cloudkit", "ssh_config")) //nolint:gosec // G304: the path is inside the temp home of the test
+			text, err := os.ReadFile(e.dirs.HostFile())
 			if err != nil || !strings.Contains(string(text), "Host "+c.Args[1]+"\n") {
 				return run.Result{Stdout: "host " + c.Args[1] + "\nuser me\nhostname " + c.Args[1] + "\n"}
 			}
@@ -76,6 +79,30 @@ func (e *gceSetupEnv) read(t *testing.T, parts ...string) string {
 	return string(b)
 }
 
+func (e *gceSetupEnv) readHostFile(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(e.dirs.HostFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func (e *gceSetupEnv) hostFileExists() bool {
+	_, err := os.Stat(e.dirs.HostFile())
+	return err == nil
+}
+
+// configDirExists reports whether setup made the folder that holds the
+// cloudkit folder.
+func (e *gceSetupEnv) configDirExists() bool {
+	_, err := os.Stat(e.dirs.Config)
+	return err == nil
+}
+
+// includeLine is the line that setup puts in ~/.ssh/config.
+func (e *gceSetupEnv) includeLine() string { return e.dirs.IncludeLine() }
+
 func (e *gceSetupEnv) exists(parts ...string) bool {
 	_, err := os.Stat(e.path(parts...))
 	return err == nil
@@ -112,10 +139,10 @@ func TestGCESetupTunnelWritesTheEntryAndTheInclude(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	if got := e.read(t, ".config", "cloudkit", "ssh_config"); got != wantGCETunnelEntry {
+	if got := e.readHostFile(t); got != wantGCETunnelEntry {
 		t.Errorf("entry =\n%s\nwant\n%s", got, wantGCETunnelEntry)
 	}
-	if got := e.read(t, ".ssh", "config"); got != "Include ~/.config/cloudkit/ssh_config\n" {
+	if got := e.read(t, ".ssh", "config"); got != e.includeLine()+"\n" {
 		t.Errorf("~/.ssh/config = %q", got)
 	}
 	if got := e.read(t, ".ssh", "google_compute_engine"); got != "GCLOUD-KEY" {
@@ -148,7 +175,7 @@ func TestGCESetupSyncHasNoRemoteForward(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	got := e.read(t, ".config", "cloudkit", "ssh_config")
+	got := e.readHostFile(t)
 	for _, want := range []string{"Host gce-sync\n", "User dev\n", "IdentityFile ~/.ssh/google_compute_engine\n", "ExitOnForwardFailure yes\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("entry lacks %q:\n%s", want, got)
@@ -181,7 +208,7 @@ func TestGCESetupWithAMissingGCloudKeyNamesTheCommandThatMakesIt(t *testing.T) {
 			t.Errorf("setup ran %s", c)
 		}
 	}
-	if !e.exists(".config", "cloudkit", "ssh_config") {
+	if !e.hostFileExists() {
 		t.Error("the entry is missing")
 	}
 }
@@ -196,7 +223,7 @@ func TestGCESetupTakesTheTargetFromTheFlags(t *testing.T) {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
 	want := "ProxyCommand gcloud compute start-iap-tunnel %h 22 --listen-on-stdin --zone europe-west1-b --project flag-project\n"
-	if got := e.read(t, ".config", "cloudkit", "ssh_config"); !strings.Contains(got, want) {
+	if got := e.readHostFile(t); !strings.Contains(got, want) {
 		t.Errorf("entry lacks %q:\n%s", want, got)
 	}
 	if got := callsStarting(e.r, "gcloud compute instances list"); len(got) != 0 {
@@ -222,7 +249,7 @@ func TestGCESetupFailsWhenNoProjectIsKnown(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "--project") || !strings.Contains(errOut, "gcloud config set project") {
 		t.Errorf("code = %d, stderr = %q; want 1 and a hint with --project", code, errOut)
 	}
-	if e.exists(".config") {
+	if e.configDirExists() {
 		t.Error("setup wrote a file")
 	}
 }
@@ -265,7 +292,7 @@ func TestGCESetupUserChoice(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("code = %d\n%s", code, errOut)
 			}
-			if got := e.read(t, ".config", "cloudkit", "ssh_config"); !strings.Contains(got, tt.want) {
+			if got := e.readHostFile(t); !strings.Contains(got, tt.want) {
 				t.Errorf("entry lacks %q:\n%s", tt.want, got)
 			}
 		})
@@ -288,7 +315,7 @@ func TestGCESetupTwiceAddsTheIncludeOnce(t *testing.T) {
 	if got := e.read(t, ".ssh", "config"); strings.Count(got, "Include") != 1 {
 		t.Errorf("~/.ssh/config = %q, want one Include", got)
 	}
-	if got := e.read(t, ".config", "cloudkit", "ssh_config"); got != wantGCETunnelEntry {
+	if got := e.readHostFile(t); got != wantGCETunnelEntry {
 		t.Errorf("entry =\n%s\nwant\n%s", got, wantGCETunnelEntry)
 	}
 }
@@ -312,7 +339,7 @@ func TestGCESetupDryRunChangesNothing(t *testing.T) {
 	if got := callsStarting(e.r, "ssh -G"); len(got) != 0 {
 		t.Errorf("doctor ran in a dry run: %v", got)
 	}
-	for _, want := range []string{"[dry-run]", "RemoteForward 0.0.0.0:8080 localhost:8080", "Include ~/.config/cloudkit/ssh_config", "gcloud compute ssh my-instance"} {
+	for _, want := range []string{"[dry-run]", "RemoteForward 0.0.0.0:8080 localhost:8080", e.includeLine(), "gcloud compute ssh my-instance"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr does not show %q:\n%s", want, errOut)
 		}
@@ -331,7 +358,7 @@ func TestGCESetupAsksBeforeTheIncludeAndFailsFirstWithNoTerminal(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "--yes") {
 		t.Errorf("code = %d, stderr = %q; want 1 and the --yes hint", code, errOut)
 	}
-	if e.exists(".config") {
+	if e.configDirExists() {
 		t.Error("setup wrote the entry before the answer")
 	}
 }
@@ -360,7 +387,7 @@ func TestGCESetupUsageErrors(t *testing.T) {
 			if code != 1 || !strings.Contains(errOut, tt.want) {
 				t.Errorf("code = %d, stderr = %q; want 1 and %q", code, errOut, tt.want)
 			}
-			if e.exists(".config") {
+			if e.configDirExists() {
 				t.Error("setup wrote a file")
 			}
 		})
@@ -394,7 +421,7 @@ func TestGCESetupDoctorFailureGivesExitCodeOne(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "fail  GCP credentials") {
 		t.Errorf("code = %d; want 1 and the failed credentials step:\n%s", code, errOut)
 	}
-	if !e.exists(".config", "cloudkit", "ssh_config") {
+	if !e.hostFileExists() {
 		t.Error("the entry is gone: doctor only reports")
 	}
 }
@@ -419,7 +446,7 @@ func TestGCESetupRemoveKeepsTheGCloudKeyAndDeletesTheLastInclude(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	cfg := e.read(t, ".config", "cloudkit", "ssh_config")
+	cfg := e.readHostFile(t)
 	if strings.Contains(cfg, "Host one") || !strings.Contains(cfg, "Host two") {
 		t.Errorf("entries =\n%s", cfg)
 	}
@@ -450,7 +477,7 @@ func TestGCESetupRemoveAsksFirst(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "--yes") {
 		t.Errorf("code = %d, stderr = %q; want 1 and the --yes hint", code, errOut)
 	}
-	if !strings.Contains(e.read(t, ".config", "cloudkit", "ssh_config"), "Host one") {
+	if !strings.Contains(e.readHostFile(t), "Host one") {
 		t.Error("remove deleted something before the answer")
 	}
 }

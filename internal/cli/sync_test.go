@@ -366,7 +366,7 @@ func TestSyncWithOneRemotePathWorksForEachCloud(t *testing.T) {
 		t.Run(host, func(t *testing.T) {
 			t.Parallel()
 			w := newSyncWorld(t)
-			src := t.TempDir()
+			src := apptest.LocalDir(t)
 
 			code, errOut := w.run("sync", src, host+":/data")
 
@@ -431,7 +431,7 @@ func wantSyncOfOneCloud(t *testing.T, command []string, own, other, fix, name st
 	for _, args := range [][]string{
 		{own + "-a:/d", other + "-b:/d"},
 		{other + "-a:/d", own + "-b:/d"},
-		{"/tmp", other + "-b:/d"},
+		{".", other + "-b:/d"}, // "." is a local folder on every OS, where "/tmp" is not on Windows
 	} {
 		w := newSyncWorld(t)
 

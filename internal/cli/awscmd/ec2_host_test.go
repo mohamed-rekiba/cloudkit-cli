@@ -13,12 +13,15 @@ import (
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/app/apptest"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/cloud/aws"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshsetup"
 )
 
 // setupEnv is a temp home with a fake ssh-keygen and a fake ssh -G, so no test
 // touches the real ~/.ssh.
 type setupEnv struct {
 	home string
+	// dirs holds the SSH folders as the product finds them. They differ by OS.
+	dirs sshsetup.Dirs
 	deps Deps
 	r    *run.Fake
 }
@@ -29,7 +32,7 @@ type setupEnv struct {
 func newSetupEnv(t *testing.T) *setupEnv {
 	t.Helper()
 	home := t.TempDir()
-	e := &setupEnv{home: home}
+	e := &setupEnv{home: home, dirs: apptest.HostDirs(t, home)}
 	e.r = &run.Fake{Handle: func(_ context.Context, c run.Cmd) run.Result {
 		switch {
 		case c.Name == "ssh-keygen":
@@ -43,7 +46,7 @@ func newSetupEnv(t *testing.T) *setupEnv {
 		case c.Name == "ssh" && len(c.Args) == 3 && c.Args[0] == "-G" && c.Args[1] == "-F":
 			return run.Result{Stdout: "host " + c.Args[2] + "\nuser me\nhostname " + c.Args[2] + "\nidentityfile ~/.ssh/id_rsa\n"}
 		case c.Name == "ssh" && len(c.Args) == 2 && c.Args[0] == "-G":
-			text, err := os.ReadFile(filepath.Join(home, ".config", "cloudkit", "ssh_config")) //nolint:gosec // G304: the path is under the temp home of the test
+			text, err := os.ReadFile(e.dirs.HostFile())
 			if err != nil || !strings.Contains(string(text), "Host "+c.Args[1]+"\n") {
 				return run.Result{Stdout: "host " + c.Args[1] + "\nuser me\nhostname " + c.Args[1] + "\n"}
 			}
@@ -80,6 +83,23 @@ func (e *setupEnv) read(t *testing.T, parts ...string) string {
 	return string(b)
 }
 
+func (e *setupEnv) readHostFile(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(e.dirs.HostFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func (e *setupEnv) hostFileExists() bool {
+	_, err := os.Stat(e.dirs.HostFile())
+	return err == nil
+}
+
+// includeLine is the line that setup puts in ~/.ssh/config.
+func (e *setupEnv) includeLine() string { return e.dirs.IncludeLine() }
+
 func (e *setupEnv) exists(parts ...string) bool {
 	_, err := os.Stat(e.path(parts...))
 	return err == nil
@@ -104,10 +124,10 @@ func TestSetupTunnelWritesTheKeyTheEntryAndTheInclude(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	if got := e.read(t, ".config", "cloudkit", "ssh_config"); got != wantTunnelEntry {
+	if got := e.readHostFile(t); got != wantTunnelEntry {
 		t.Errorf("entry =\n%s\nwant\n%s", got, wantTunnelEntry)
 	}
-	if got := e.read(t, ".ssh", "config"); got != "Include ~/.config/cloudkit/ssh_config\n" {
+	if got := e.read(t, ".ssh", "config"); got != e.includeLine()+"\n" {
 		t.Errorf("~/.ssh/config = %q", got)
 	}
 	if !e.exists(".ssh", "cloudkit", "ec2-tunnel") || !e.exists(".ssh", "cloudkit", "ec2-tunnel.pub") {
@@ -140,7 +160,7 @@ func TestSetupSyncUsesEc2UserAndNoRemoteForward(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	got := e.read(t, ".config", "cloudkit", "ssh_config")
+	got := e.readHostFile(t)
 	for _, want := range []string{"Host ec2-sync\n", "HostName i-0123456789abcdef0\n", "User ec2-user\n", "IdentityFile ~/.ssh/cloudkit/ec2-sync\n",
 		"--key ~/.ssh/cloudkit/ec2-sync.pub --profile my-profile --region eu-west-1\n"} {
 		if !strings.Contains(got, want) {
@@ -170,7 +190,7 @@ func TestSetupTakesTheProfileFromTheEnvironmentAndTheRegionFromTheSDK(t *testing
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	if got := e.read(t, ".config", "cloudkit", "ssh_config"); !strings.Contains(got, "--profile env-profile --region eu-west-1\n") {
+	if got := e.readHostFile(t); !strings.Contains(got, "--profile env-profile --region eu-west-1\n") {
 		t.Errorf("entry =\n%s", got)
 	}
 }
@@ -185,7 +205,7 @@ func TestSetupOptions(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	got := e.read(t, ".config", "cloudkit", "ssh_config")
+	got := e.readHostFile(t)
 	for _, want := range []string{"Host my-box\n", "User svc\n", "RemoteForward 0.0.0.0:9090 localhost:9090\n", "--key ~/.ssh/cloudkit/my-box.pub"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("entry does not hold %q:\n%s", want, got)
@@ -213,7 +233,7 @@ func TestSetupTwiceChangesNothingTheSecondTime(t *testing.T) {
 	if got := e.read(t, ".ssh", "config"); strings.Count(got, "Include") != 1 {
 		t.Errorf("~/.ssh/config = %q, want one Include line", got)
 	}
-	if got := e.read(t, ".config", "cloudkit", "ssh_config"); got != wantTunnelEntry {
+	if got := e.readHostFile(t); got != wantTunnelEntry {
 		t.Errorf("entry changed:\n%s", got)
 	}
 	if e.read(t, ".ssh", "cloudkit", "ec2-tunnel") != key {
@@ -266,7 +286,7 @@ func TestSetupAddsTheIncludeAtTheTopOfAConfigThatExists(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	if got, want := e.read(t, ".ssh", "config"), "Include ~/.config/cloudkit/ssh_config\n\n"+seed; got != want {
+	if got, want := e.read(t, ".ssh", "config"), e.includeLine()+"\n\n"+seed; got != want {
 		t.Errorf("~/.ssh/config =\n%s\nwant\n%s", got, want)
 	}
 }
@@ -293,7 +313,7 @@ func TestSetupDryRunChangesNothing(t *testing.T) {
 	if got := callsStarting(e.r, "ssh -G"); len(got) != 0 {
 		t.Errorf("doctor ran in a dry run: %v", got)
 	}
-	for _, want := range []string{"[dry-run]", "key pair", "RemoteForward 0.0.0.0:8080 localhost:8080", "Include ~/.config/cloudkit/ssh_config"} {
+	for _, want := range []string{"[dry-run]", "key pair", "RemoteForward 0.0.0.0:8080 localhost:8080", e.includeLine()} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr does not show %q:\n%s", want, errOut)
 		}
@@ -327,7 +347,7 @@ func TestSetupDoesNotAskWhenTheIncludeIsThere(t *testing.T) {
 	if err := os.MkdirAll(e.path(".ssh"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(e.path(".ssh", "config"), []byte("Include ~/.config/cloudkit/ssh_config\n"), 0o600); err != nil {
+	if err := os.WriteFile(e.path(".ssh", "config"), []byte(e.includeLine()+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -347,7 +367,7 @@ func TestSetupFindsAnInstanceByName(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	if got := e.read(t, ".config", "cloudkit", "ssh_config"); !strings.Contains(got, "HostName i-0123456789abcdef0\n") {
+	if got := e.readHostFile(t); !strings.Contains(got, "HostName i-0123456789abcdef0\n") {
 		t.Errorf("the HostName is not the instance ID:\n%s", got)
 	}
 }
@@ -393,7 +413,7 @@ func TestSetupStopsWhenSSHKeygenIsMissing(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "ssh-keygen is not installed") {
 		t.Errorf("code = %d, stderr = %q", code, errOut)
 	}
-	if e.exists(".config", "cloudkit", "ssh_config") {
+	if e.hostFileExists() {
 		t.Error("an entry was written with no key")
 	}
 }
@@ -410,7 +430,7 @@ func TestSetupDoctorFailureGivesExitCodeOne(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "fail  AWS credentials") || strings.Contains(errOut, "Next:") {
 		t.Errorf("code = %d; want 1, the failed credentials step, and no next command:\n%s", code, errOut)
 	}
-	if !e.exists(".config", "cloudkit", "ssh_config") {
+	if !e.hostFileExists() {
 		t.Error("the entry is gone: doctor only reports")
 	}
 }
@@ -440,7 +460,7 @@ func TestSetupRemoveDeletesTheKeyTheEntryAndTheLastInclude(t *testing.T) {
 	if !e.exists(".ssh", "cloudkit", "two") {
 		t.Error("the key of two is gone")
 	}
-	cfg := e.read(t, ".config", "cloudkit", "ssh_config")
+	cfg := e.readHostFile(t)
 	if strings.Contains(cfg, "Host one") || !strings.Contains(cfg, "Host two") {
 		t.Errorf("entries =\n%s", cfg)
 	}
@@ -468,7 +488,7 @@ func TestSetupRemoveAsksFirst(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "--yes") {
 		t.Errorf("code = %d, stderr = %q; want 1 and the --yes hint", code, errOut)
 	}
-	if !e.exists(".ssh", "cloudkit", "one") || !strings.Contains(e.read(t, ".config", "cloudkit", "ssh_config"), "Host one") {
+	if !e.exists(".ssh", "cloudkit", "one") || !strings.Contains(e.readHostFile(t), "Host one") {
 		t.Error("remove deleted something before the answer")
 	}
 }

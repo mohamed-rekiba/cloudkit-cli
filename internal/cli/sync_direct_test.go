@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -335,6 +336,11 @@ func TestDirectSyncStopsWhenTheKeyIsNotInTheAgent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			if runtime.GOOS == "windows" && tt.sock == "" {
+				// The Windows agent is a named pipe, so an empty SSH_AUTH_SOCK is no error
+				// there. ck asks the agent, and the agent holds no key.
+				tt.want, tt.noAdd = "does not hold the key", false
+			}
 			w := newDirectWorld(t)
 			w.agentOut, w.agentCode, w.agentSocket = tt.out, tt.code, tt.sock
 

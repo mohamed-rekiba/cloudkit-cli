@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/app/apptest"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
 )
 
@@ -282,7 +283,7 @@ func TestGCECredentials(t *testing.T) {
 func TestGCESyncPassesTheFlagsToRsync(t *testing.T) {
 	t.Parallel()
 	w := newIAPWorld(t)
-	src := t.TempDir()
+	src := apptest.LocalDir(t)
 
 	code, _, errOut := w.run("gcp", "gce", "sync", "--exclude=node_modules", "--exclude", ".git", "--delete", src, "gce-sync:/data")
 

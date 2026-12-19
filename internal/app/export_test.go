@@ -82,7 +82,12 @@ func sessionFactory(t *testing.T, env map[string]string) (f *Factory, stdout *by
 	}
 	stdout = &bytes.Buffer{}
 	f = New(Deps{Runner: &run.Fake{}, Stdout: stdout, Stderr: &bytes.Buffer{}, Getenv: func(k string) string { return all[k] }})
-	return f, stdout, filepath.Join(home, ".local", "state", "cloudkit", "sessions")
+	// Ask the store: the folder differs by OS (%LOCALAPPDATA% on Windows).
+	dir, err := f.Sessions.Store().Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, stdout, dir
 }
 
 var testVars = []shellinit.Var{{Name: "AWS_PROFILE", Value: "my-profile"}}

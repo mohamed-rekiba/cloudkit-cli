@@ -114,7 +114,7 @@ func TestEC2SyncDrawsTheRailAndTheTotals(t *testing.T) {
 				}
 				return prev(ctx, c)
 			}
-			src := t.TempDir()
+			src := apptest.LocalDir(t)
 
 			code, _, errOut := runCLI(t, railDeps(deps, cols), "aws", "ec2", "sync", src, "ec2-sync:/data")
 
@@ -143,7 +143,7 @@ func TestEC2SyncPlainKeepsItsOldLinesAndAsksNoStats(t *testing.T) {
 	t.Parallel()
 	deps, r := ec2Deps(t)
 
-	code, _, errOut := runCLI(t, deps, "aws", "ec2", "sync", t.TempDir(), "ec2-sync:/data")
+	code, _, errOut := runCLI(t, deps, "aws", "ec2", "sync", apptest.LocalDir(t), "ec2-sync:/data")
 
 	if code != 0 || !strings.Contains(errOut, "Starting sync (push)") || strings.Contains(strings.Join(callsStarting(r, "rsync"), ""), "--stats") {
 		t.Errorf("code = %d, stderr:\n%s", code, errOut)

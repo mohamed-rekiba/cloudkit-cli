@@ -2,6 +2,7 @@ package cli
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -34,12 +35,12 @@ type fakeRelease struct {
 func newFakeRelease(t *testing.T, mutate func(*fakeRelease)) *fakeRelease {
 	t.Helper()
 	f := &fakeRelease{tag: "v1.2.3", done: make(chan struct{})}
-	f.archive = tarGz(t, "ck", "new binary")
+	f.archive = releaseArchive(t, ckBinary(), "new binary")
 	f.checksum = sum(f.archive)
 	if mutate != nil {
 		mutate(f)
 	}
-	name := fmt.Sprintf("cloudkit_1.2.3_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	name := fmt.Sprintf("cloudkit_1.2.3_%s_%s.%s", runtime.GOOS, runtime.GOARCH, archiveExt())
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == f.omit {
 			http.NotFound(w, r)
@@ -68,6 +69,44 @@ func newFakeRelease(t *testing.T, mutate func(*fakeRelease)) *fakeRelease {
 		f.srv.Close()
 	})
 	return f
+}
+
+// archiveExt is the archive type of the release for this system: Windows gets a
+// zip file and the other systems get a tar.gz file.
+func archiveExt() string {
+	if runtime.GOOS == "windows" {
+		return "zip"
+	}
+	return "tar.gz"
+}
+
+// ckBinary is the name of the ck file in the release archive of this system.
+func ckBinary() string {
+	if runtime.GOOS == "windows" {
+		return "ck.exe"
+	}
+	return "ck"
+}
+
+// releaseArchive builds the release archive that this system downloads.
+func releaseArchive(t *testing.T, name, body string) []byte {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return tarGz(t, name, body)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 func tarGz(t *testing.T, name, body string) []byte {
@@ -231,7 +270,7 @@ func TestUpdateWithABadChecksumLeavesTheBinaryAsItWas(t *testing.T) {
 
 func TestUpdateWithAMissingArchiveFails(t *testing.T) {
 	t.Parallel()
-	name := fmt.Sprintf("cloudkit_1.2.3_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	name := fmt.Sprintf("cloudkit_1.2.3_%s_%s.%s", runtime.GOOS, runtime.GOARCH, archiveExt())
 	f := newFakeRelease(t, func(f *fakeRelease) { f.omit = "/download/v1.2.3/" + name })
 	exe := installedBinary(t)
 
@@ -245,14 +284,14 @@ func TestUpdateWithAMissingArchiveFails(t *testing.T) {
 func TestUpdateWithNoCkInTheArchiveFails(t *testing.T) {
 	t.Parallel()
 	f := newFakeRelease(t, func(f *fakeRelease) {
-		f.archive = tarGz(t, "README.md", "text")
+		f.archive = releaseArchive(t, "README.md", "text")
 		f.checksum = sum(f.archive)
 	})
 	exe := installedBinary(t)
 
 	code, _, errOut := runCLI(t, updateDeps(f, exe, "1.0.0"), "update")
 
-	if code != 1 || !strings.Contains(errOut, "holds no ck binary") || fileText(t, exe) != "old binary" {
+	if code != 1 || !strings.Contains(errOut, "holds no "+ckBinary()+" binary") || fileText(t, exe) != "old binary" {
 		t.Errorf("code = %d, stderr = %q, binary = %q", code, errOut, fileText(t, exe))
 	}
 }

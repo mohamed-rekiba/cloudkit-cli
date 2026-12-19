@@ -169,7 +169,7 @@ func TestSyncWatchShowsTheLastSyncFilesAndSize(t *testing.T) {
 		<-ctx.Done()
 		return run.Result{Err: ctx.Err()}
 	}
-	src := t.TempDir()
+	src := localDir(t)
 	done := make(chan error, 1)
 	go func() {
 		done <- h.client.Sync(ctx, SyncOptions{Source: src, Dest: "ec2-sync:/data", Watch: true})
@@ -213,7 +213,7 @@ func TestSyncWatchShowsOnlyTheTimeWhenRsyncGivesNoStats(t *testing.T) {
 		<-ctx.Done()
 		return run.Result{Err: ctx.Err()}
 	}
-	src := t.TempDir()
+	src := localDir(t)
 	done := make(chan error, 1)
 	go func() {
 		done <- h.client.Sync(ctx, SyncOptions{Source: src, Dest: "ec2-sync:/data", Watch: true})
@@ -325,7 +325,7 @@ func TestSyncWatchOpensTheRailWithThePaths(t *testing.T) {
 		cancel()
 		return run.Result{Err: ctx.Err()}
 	}
-	src := t.TempDir()
+	src := localDir(t)
 
 	if err := h.client.Sync(ctx, SyncOptions{Source: src, Dest: "ec2-sync:/srv/app", Watch: true}); err != nil {
 		t.Fatalf("Sync = %v", err)

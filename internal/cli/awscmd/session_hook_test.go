@@ -3,6 +3,7 @@ package awscmd
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -16,7 +17,18 @@ func (w *world) inTerminal(pid string) string {
 	w.t.Helper()
 	home := w.t.TempDir()
 	w.env["HOME"], w.env["CK_SHELL_PID"], w.env["CK_SHELL"] = home, pid, "zsh"
-	return filepath.Join(home, ".local", "state", "cloudkit", "sessions")
+	return w.sessionDir()
+}
+
+// sessionDir asks the session store for the folder of the session files, as
+// the product does. The folder differs by OS.
+func (w *world) sessionDir() string {
+	w.t.Helper()
+	dir, err := session.New(session.Env{GOOS: runtime.GOOS, Getenv: func(k string) string { return w.env[k] }}).Dir()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return dir
 }
 
 func readFileOf(t *testing.T, path string) string {
@@ -173,7 +185,7 @@ func TestSessionWithNoShellPIDWritesNoFileAndSaysTheShellIsUnchanged(t *testing.
 	if !strings.Contains(errOut, "The shell is unchanged") {
 		t.Errorf("stderr = %q, want the note", errOut)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".local")); !os.IsNotExist(err) {
+	if _, err := os.Stat(w.sessionDir()); !os.IsNotExist(err) {
 		t.Errorf("a run with no CK_SHELL_PID wrote a state folder: %v", err)
 	}
 }

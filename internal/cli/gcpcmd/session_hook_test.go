@@ -3,6 +3,7 @@ package gcpcmd
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,7 +18,13 @@ func (w *gcpWorld) inTerminal(pid string) string {
 	home := w.t.TempDir()
 	env := map[string]string{"HOME": home, "CK_SHELL_PID": pid, "CK_SHELL": "zsh"}
 	w.deps.Getenv = func(k string) string { return env[k] }
-	return filepath.Join(home, ".local", "state", "cloudkit", "sessions")
+	// Ask the session store for the folder, as the product does. It differs
+	// by OS.
+	dir, err := session.New(session.Env{GOOS: runtime.GOOS, Getenv: w.deps.Getenv}).Dir()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return dir
 }
 
 func readFileOf(t *testing.T, path string) string {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/app"
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/app/apptest"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/cloud/aws"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
 )
@@ -78,7 +79,7 @@ func TestEC2TunnelTakesAHostArgument(t *testing.T) {
 func TestEC2SyncPassesTheFlagsToRsync(t *testing.T) {
 	t.Parallel()
 	deps, r := ec2Deps(t)
-	src := t.TempDir()
+	src := apptest.LocalDir(t)
 
 	code, _, errOut := runCLI(t, deps, "aws", "ec2", "sync", "--exclude=node_modules", "--exclude", ".git", "--delete", src, "ec2-sync:/data")
 
@@ -128,7 +129,7 @@ func TestEC2SyncWritesItsLockUnderTMPDIR(t *testing.T) {
 	_ = os.WriteFile(held, nil, 0o600)
 	// A lock file of another name must not block this sync.
 
-	code, _, errOut := runCLI(t, deps, "aws", "ec2", "sync", t.TempDir(), "ec2-sync:/data")
+	code, _, errOut := runCLI(t, deps, "aws", "ec2", "sync", apptest.LocalDir(t), "ec2-sync:/data")
 
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)

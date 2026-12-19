@@ -243,12 +243,12 @@ func TestCtrlCStopsTheTunnelAndReleasesTheLock(t *testing.T) {
 
 func TestSyncPushAndPull(t *testing.T) {
 	t.Parallel()
-	src := t.TempDir() + "/"
+	src := localDir(t) + "/"
 	tests := []struct {
 		name, from, to, direction string
 	}{
 		{"push", src, "ec2-sync:/data", "push"},
-		{"pull", "ec2-sync:/data/", t.TempDir(), "pull"},
+		{"pull", "ec2-sync:/data/", localDir(t), "pull"},
 		{"an empty remote path is the home folder", src, "ec2-sync:", "push"},
 	}
 	for _, tt := range tests {
@@ -278,7 +278,7 @@ func TestSyncPassesItsFlagsToRsync(t *testing.T) {
 	h := newHarness(t)
 
 	err := h.client.Sync(context.Background(), SyncOptions{
-		Source: t.TempDir(), Dest: "ec2-sync:/data",
+		Source: localDir(t), Dest: "ec2-sync:/data",
 		Delete: true, DryRun: true, Excludes: []string{"node_modules", ".git"},
 	})
 
@@ -295,13 +295,13 @@ func TestSyncPassesItsFlagsToRsync(t *testing.T) {
 
 func TestSyncRefusesBadArguments(t *testing.T) {
 	t.Parallel()
-	local := t.TempDir()
+	local := localDir(t)
 	tests := []struct {
 		name string
 		opts SyncOptions
 		want string
 	}{
-		{"two local paths", SyncOptions{Source: local, Dest: t.TempDir()}, "both local"},
+		{"two local paths", SyncOptions{Source: local, Dest: localDir(t)}, "both local"},
 		{"two remote paths of one entry", SyncOptions{Source: "ec2-sync:/a", Dest: "ec2-sync:/b"}, "two different entries"},
 		{"a missing local source", SyncOptions{Source: local + "/nope", Dest: "ec2-sync:/data"}, "does not exist"},
 		{"watch with dry run", SyncOptions{Source: local, Dest: "ec2-sync:/data", Watch: true, DryRun: true}, "--watch and --dry-run"},
@@ -328,13 +328,13 @@ func TestSyncNeedsRsyncAndValidCredentials(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	h.runner.Missing = []string{"rsync"}
-	if err := h.client.Sync(context.Background(), SyncOptions{Source: t.TempDir(), Dest: "ec2-sync:/d"}); err == nil || !strings.Contains(err.Error(), "rsync is not installed") {
+	if err := h.client.Sync(context.Background(), SyncOptions{Source: localDir(t), Dest: "ec2-sync:/d"}); err == nil || !strings.Contains(err.Error(), "rsync is not installed") {
 		t.Errorf("err = %v, want rsync named", err)
 	}
 
 	h = newHarness(t)
 	h.cloud.credsErr = errors.New("credentials are not valid")
-	if err := h.client.Sync(context.Background(), SyncOptions{Source: t.TempDir(), Dest: "ec2-sync:/d"}); err == nil {
+	if err := h.client.Sync(context.Background(), SyncOptions{Source: localDir(t), Dest: "ec2-sync:/d"}); err == nil {
 		t.Error("Sync ran with bad credentials")
 	}
 	if len(h.calls("rsync")) != 0 {
@@ -366,7 +366,7 @@ func TestSyncLocks(t *testing.T) {
 			}
 			defer func() { _ = held.Release() }()
 
-			err = h.client.Sync(context.Background(), tt.opts(t.TempDir()))
+			err = h.client.Sync(context.Background(), tt.opts(localDir(t)))
 
 			if tt.blocked && (err == nil || !strings.Contains(err.Error(), "already running")) {
 				t.Errorf("err = %v, want the sync refused", err)
@@ -384,7 +384,7 @@ func TestSyncReleasesTheLockOnSuccessAndOnError(t *testing.T) {
 		h := newHarness(t)
 		h.tool = func(context.Context, run.Cmd) run.Result { return run.Result{Code: code} }
 
-		err := h.client.Sync(context.Background(), SyncOptions{Source: t.TempDir(), Dest: "ec2-sync:/data"})
+		err := h.client.Sync(context.Background(), SyncOptions{Source: localDir(t), Dest: "ec2-sync:/data"})
 
 		if run.ExitCode(err) != code {
 			t.Errorf("exit = %d, want %d", run.ExitCode(err), code)
@@ -404,9 +404,10 @@ func TestCtrlCStopsAWatchAndReleasesTheLock(t *testing.T) {
 		<-ctx.Done()
 		return run.Result{Err: ctx.Err()}
 	}
+	src := localDir(t)
 	done := make(chan error, 1)
 	go func() {
-		done <- h.client.Sync(ctx, SyncOptions{Source: t.TempDir(), Dest: "ec2-sync:/data", Watch: true})
+		done <- h.client.Sync(ctx, SyncOptions{Source: src, Dest: "ec2-sync:/data", Watch: true})
 	}()
 	<-started
 
@@ -427,12 +428,48 @@ func TestCtrlCStopsAOneShotSyncWithCode130(t *testing.T) {
 		return run.Result{Err: context.Canceled}
 	}
 
-	err := h.client.Sync(ctx, SyncOptions{Source: t.TempDir(), Dest: "ec2-sync:/data"})
+	err := h.client.Sync(ctx, SyncOptions{Source: localDir(t), Dest: "ec2-sync:/data"})
 
 	if run.ExitCode(err) != 130 {
 		t.Errorf("exit = %d, want 130", run.ExitCode(err))
 	}
 	assertNoLockFile(t, h.dir)
+}
+
+// localDir makes a folder that Sync reads as a local path on every OS. A
+// t.TempDir path on Windows starts with C:\, and IsRemote reads that as the
+// host C, as rsync does. A relative name has no colon, so it stays local. The
+// folder is under the folder of the test, and the test removes it at the end.
+func localDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(".", "local-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func TestIsRemoteReadsADriveLetterAsAHost(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"ec2-sync:/data", true},
+		{"ec2-sync:", true},
+		{`C:\Users\me`, true},
+		{"C:/Users/me", true},
+		{`./C:\Users\me`, false},
+		{"./a:b", false},
+		{"/data", false},
+		{"data", false},
+	}
+	for _, tt := range tests {
+		if got := IsRemote(tt.path); got != tt.want {
+			t.Errorf("IsRemote(%q) = %v, want %v", tt.path, got, tt.want)
+		}
+	}
 }
 
 func assertNoLockFile(t *testing.T, dir string) {
@@ -534,7 +571,7 @@ func TestTheLockComesBeforeTheCredentialCheck(t *testing.T) {
 			return h.client.Tunnel(context.Background(), "ec2-tunnel")
 		}},
 		{"sync", SyncLock("ec2-sync", "/data"), func(h *harness) error {
-			return h.client.Sync(context.Background(), SyncOptions{Source: t.TempDir(), Dest: "ec2-sync:/data"})
+			return h.client.Sync(context.Background(), SyncOptions{Source: localDir(t), Dest: "ec2-sync:/data"})
 		}},
 	}
 	for _, tt := range tests {

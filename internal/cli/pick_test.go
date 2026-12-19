@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -397,7 +396,7 @@ func TestHostRmRemovesTheEntryThatIsPicked(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d\n%s", code, errOut)
 	}
-	text, err := os.ReadFile(filepath.Join(e.home, ".config", "cloudkit", "ssh_config"))
+	text, err := os.ReadFile(apptest.HostDirs(t, e.home).HostFile())
 	if err != nil {
 		t.Fatal(err)
 	}

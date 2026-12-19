@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/app"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshsetup"
 )
 
 // Execute runs args on the tree and returns the exit code. Unlike Run, it
@@ -91,6 +93,20 @@ var railWrap = regexp.MustCompile(`\n[ \t]*│ {3}`)
 // machine, so the place of a wrap differs too. Pass text with no color codes.
 func Unwrap(s string) string { return railWrap.ReplaceAllString(s, " ") }
 
+// LocalDir makes a folder that sync reads as a local path on every OS. A
+// t.TempDir path on Windows starts with C:\, and sync reads that as the host
+// C, as rsync does. A relative name has no colon, so it stays local. The
+// folder is under the folder of the test, and the test removes it at the end.
+func LocalDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(".", "local-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // ColorDeps makes a test behave as if stdout were a color terminal, with a
 // width of cols columns.
 func ColorDeps(d app.Deps, cols int) app.Deps {
@@ -137,14 +153,31 @@ Host gce-sync
     ProxyCommand gcloud compute start-iap-tunnel %h 22 --listen-on-stdin --zone us-central1-a --project my-project
 `
 
+// HostDirs returns the SSH folders that ck uses for a test with HOME set to
+// home. It asks the product, so the paths follow the rules of the OS that runs
+// the test: %APPDATA% on Windows, ~/.config elsewhere.
+func HostDirs(t *testing.T, home string) sshsetup.Dirs {
+	t.Helper()
+	d, err := sshsetup.NewDirs(runtime.GOOS, func(k string) string {
+		if k == "HOME" {
+			return home
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 // WriteHostFile writes text as the Cloud Kit SSH file under home.
 func WriteHostFile(t *testing.T, home, text string) {
 	t.Helper()
-	dir := filepath.Join(home, ".config", "cloudkit")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	file := HostDirs(t, home).HostFile()
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "ssh_config"), []byte(text), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
