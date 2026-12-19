@@ -1,6 +1,7 @@
-# CI runs `make ci`, the same target as a developer machine, plus a title
-# check, the Windows tests, and a build for each OS and CPU. It needs no AWS
-# or Google Cloud credentials.
+# CI runs the targets of `make ci`, as a developer machine does, in parallel
+# jobs, plus a title check, the Windows tests, and a build for each OS and
+# CPU. The Go jobs share one setup in .github/actions/setup-go. CI needs no
+# AWS or Google Cloud credentials.
 name: CI
 
 on:
@@ -21,8 +22,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
-    name: make ci
+  # The targets of `make ci` run in three jobs at the same time. Each job
+  # runs one make target, as on a developer machine.
+  lint:
+    name: make lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -30,11 +33,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
+          cache-name: lint
 
-      # Installs golangci-lint only. `make ci` runs it, as on a developer
+      # Installs golangci-lint only. `make lint` runs it, as on a developer
       # machine, so the version here is the one that CI checks with.
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -45,8 +48,56 @@ jobs:
       - name: Install the tools for the checks
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
+      - name: Run the linters
+        run: make lint
+
+  test:
+    name: make test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-name: test
+
+      - name: Run the tests
+        run: make test
+
+  checks:
+    name: make build tidy-check proto-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-name: checks
+
       - name: Run the checks
-        run: make ci
+        run: make build tidy-check proto-check
+
+  # The required check keeps its name, so the branch rules need no change.
+  # It passes only when the three jobs of `make ci` pass.
+  ci:
+    name: make ci
+    needs: [lint, test, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the jobs of make ci
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
 
   pr-title:
     name: Pull request title
@@ -77,9 +128,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
+          cache-name: test-windows
 
       - name: Run the Go tests
         run: go test ./...
@@ -108,9 +159,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
+          cache-name: build-${{ matrix.goos }}-${{ matrix.goarch }}
 
       # CGO is off, so Linux cross-builds every target.
       - name: Build

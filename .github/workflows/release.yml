@@ -52,9 +52,12 @@ jobs:
           fetch-depth: 0 # goreleaser reads the tags
           persist-credentials: false
 
+      # No cache: a cache that a pull request or an older run wrote must not
+      # reach the binaries that this job signs and publishes.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
 
       # goreleaser runs syft to write the SBOM of each archive.
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4

@@ -32,13 +32,16 @@ The tests need no cloud credentials and no network. `make proto` writes the gene
 
 | Workflow | Starts on | Jobs |
 |---|---|---|
-| `ci.yml` | A pull request to `main`, a push to `main` | `make ci`; a check of the pull request title; the Go tests and `test/test_install.ps1` on Windows; a build for each of Linux, macOS, and Windows on amd64 and arm64 |
+| `ci.yml` | A pull request to `main`, a push to `main` | `make lint`, `make test`, and `make build tidy-check proto-check` in parallel, and `make ci`, which passes when the three pass; a check of the pull request title; the Go tests and `test/test_install.ps1` on Windows; a build for each of Linux, macOS, and Windows on amd64 and arm64 |
 | `security.yml` | A pull request to `main`, a push to `main`, each Monday at 04:17 UTC, a run by hand | `gitleaks`, `govulncheck`, CodeQL for Go, and a dependency review of a pull request |
 | `release.yml` | A push to `main` | `release-please`, then `goreleaser` when a release was made |
 | `pages.yml` | A push to `main` that changes `scripts/install.sh`, `scripts/install.ps1`, `site/`, or the workflow itself, and a run by hand | The deploy of the Cloud Kit site (built with Zensical from `site/`) and the install scripts to GitHub Pages |
 
 Notes on the jobs:
 
+- Each Go job calls `.github/actions/setup-go`. It installs the Go of `go.mod`, and restores one cache of the modules and the build for each kind of job: `lint`, `test`, `checks`, `test-windows`, each build target, `govulncheck`, and `codeql`. The key holds the Go version, the hash of `go.sum`, and the hash of the Go files, the protocol files, and the `Makefile`. A change of code saves a new cache, and the next run starts from the newest one. A pull request reads the caches of `main`. GitHub keeps 10 GB of caches for each repository, and removes the oldest first.
+- The `goreleaser` job uses no cache, so a cache that an older run wrote cannot reach a published binary.
+- `make ci` is the required check, so the three jobs can change and the branch rules stay the same.
 - The Windows job runs `go test ./...` with no race detector, which needs cgo. It runs `test/test_install.ps1` in PowerShell 7 and in Windows PowerShell 5.1, because users have both. The shell tests need `sh`, so they stay on the Linux job.
 - The title check runs `scripts/check-commit-subject.sh` on the title of the pull request, and runs again when the title changes. The title is the commit subject, and `release-please` reads it.
 - The build matrix cross-builds all six targets on Linux, because `CGO_ENABLED=0`.
