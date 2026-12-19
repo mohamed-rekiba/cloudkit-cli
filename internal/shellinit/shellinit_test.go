@@ -521,6 +521,7 @@ func TestWhichCKIsTheBinaryAndASessionReachesTheNextPrompt(t *testing.T) {
 				args = []string{"--rcfile", filepath.Join(dir, tc.rc), "-i"}
 			}
 			cmd := exec.Command(shell, args...) //nolint:gosec // G204: the shell is bash or zsh from PATH
+			detach(cmd)
 			cmd.Dir = dir
 			cmd.Env = env
 			cmd.Stdin = strings.NewReader(tc.which + "\nck aws session\necho \"PROFILE=$AWS_PROFILE REGION=$AWS_REGION\"\nexit\n")
