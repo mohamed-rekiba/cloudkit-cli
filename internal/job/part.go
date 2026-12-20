@@ -64,6 +64,10 @@ type Flag struct {
 	// Exclusive lists the flags of the same command that the user must not set
 	// together with this one.
 	Exclusive []string
+	// Pick lists the values of a string flag that names a cloud object, such
+	// as --rds. The flag then completes from it, and a bare flag shows it as a
+	// pick list. Nil makes a plain flag. A plugin cannot set it yet.
+	Pick *Lookup
 }
 
 // Info describes how a cloud looks in the commands and the help text.

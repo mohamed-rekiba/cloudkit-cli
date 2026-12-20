@@ -14,19 +14,26 @@ import (
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/ui"
 )
 
-// ecsFlags holds the values of -c and -s.
+// ecsFlags holds the values of -c and -s, and the command that has them.
 type ecsFlags struct {
 	cluster string
 	service string
+	cmd     *cobra.Command
 }
 
 func (e *ecsFlags) addCluster(cmd *cobra.Command) {
-	cmd.Flags().StringVarP(&e.cluster, "cluster", "c", "", "the cluster (default: CK_ECS_CLUSTER, the saved context, then a list)")
+	e.cmd = cmd
+	cmd.Flags().StringVarP(&e.cluster, "cluster", "c", "", "the cluster (default: CK_ECS_CLUSTER, the saved context, then a list; a bare -c shows the list)")
 }
 
 func (e *ecsFlags) addService(cmd *cobra.Command) {
-	cmd.Flags().StringVarP(&e.service, "service", "s", "", "the service (default: CK_ECS_SERVICE, the saved context, then a list)")
+	e.cmd = cmd
+	cmd.Flags().StringVarP(&e.service, "service", "s", "", "the service (default: CK_ECS_SERVICE, the saved context, then a list; a bare -s shows the list)")
 }
+
+// bare says whether the user gave the flag name with no value, to ask for
+// the list and skip the defaults.
+func (e *ecsFlags) bare(name string) bool { return e.cmd != nil && app.NoValue(e.cmd, name) }
 
 // ecsTarget is the thing an ecs command works on. The lookups fill the
 // fields in order, and a command stops at the last field that it needs.
@@ -129,11 +136,13 @@ func (a *env) chooseClusterService(ctx context.Context, u *ui.UI, f *awsFlags, a
 		return t, nil
 	}
 
-	t.service = app.FirstOf(e.service, a.Getenv("CK_ECS_SERVICE"))
+	if !e.bare("service") {
+		t.service = app.FirstOf(e.service, a.Getenv("CK_ECS_SERVICE"))
+	}
 	if t.service != "" && e.service == "" {
 		from = append(from, "CK_ECS_SERVICE")
 	}
-	if t.service == "" {
+	if t.service == "" && !e.bare("service") {
 		s, err := load()
 		if err != nil {
 			return ecsTarget{}, err
@@ -161,8 +170,12 @@ func (a *env) chooseClusterService(ctx context.Context, u *ui.UI, f *awsFlags, a
 
 // localCluster finds the cluster with no cloud call: -c, then CK_ECS_CLUSTER,
 // then the saved context that load reads. source names where it came from,
-// or is empty for -c. An empty cluster means none of them has one.
+// or is empty for -c. An empty cluster means none of them has one, or a bare
+// -c.
 func (a *env) localCluster(e *ecsFlags, load func() (aws.ECSContext, error)) (cluster, source string, err error) {
+	if e.bare("cluster") {
+		return "", "", nil // a bare -c asks for the list
+	}
 	if e.cluster != "" {
 		return e.cluster, "", nil
 	}

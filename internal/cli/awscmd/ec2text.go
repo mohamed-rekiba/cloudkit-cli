@@ -31,7 +31,8 @@ a host that the instance can reach, such as a database. --local defaults to
 With --rds, Cloud Kit looks up the DB instance with that identifier, else the
 DB cluster, and forwards to its endpoint and port through the instance.
 --local defaults to the port of the database. --rds excludes --remote and
---host.
+--host. A bare --rds shows a list of the databases. Put the instance before
+it, or the instance becomes the name of the database.
 
 The forward starts again when the session ends. Press Ctrl+C to close it.`,
 		Example: `  # Forward port 8080 of the instance
@@ -39,7 +40,9 @@ The forward starts again when the session ends. Press Ctrl+C to close it.`,
   # Reach a database behind the instance
   ck aws ec2 port-forward i-0123456789abcdef0 --remote 5432 --host my-db.internal
   # Reach an RDS database
-  ck aws ec2 port-forward i-0123456789abcdef0 --rds my-db --local 15432`,
+  ck aws ec2 port-forward i-0123456789abcdef0 --rds my-db --local 15432
+  # Pick the instance and the database from lists
+  ck aws ec2 port-forward --rds --local 15432`,
 	},
 	"tunnel": {
 		Short: "Open a reverse SSH tunnel over SSM",

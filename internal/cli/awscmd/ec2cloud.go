@@ -15,6 +15,7 @@ import (
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/job"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshrun"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshsetup"
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/text"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/ui"
 )
 
@@ -89,7 +90,36 @@ func (p *ec2Part) Flags() []job.Flag {
 		{Job: "ls", Name: "name", Type: job.FlagString, Usage: "only instances whose Name tag matches, with * for any text"},
 		{Job: "ls", Name: "tag", Type: job.FlagStrings, Usage: "only instances with this tag, as k=v (repeat for more)"},
 		{Job: "port-forward", Name: "host", Type: job.FlagString, Usage: "a host that the instance can reach, such as a database endpoint"},
-		{Job: "port-forward", Name: "rds", Type: job.FlagString, Usage: "the name of an RDS DB instance or cluster", Exclusive: []string{"remote", "host"}},
+		{Job: "port-forward", Name: "rds", Type: job.FlagString, Usage: "the name of an RDS DB instance or cluster (a bare --rds shows a list)", Exclusive: []string{"remote", "host"}, Pick: p.databases()},
+	}
+}
+
+// databases lists the names that --rds takes.
+func (p *ec2Part) databases() *job.Lookup {
+	return &job.Lookup{
+		What: "database", Title: "Pick a database",
+		Hint:    "ck aws rds describe-db-instances",
+		Header:  []string{"NAME", "KIND", "ENGINE", "STATUS"},
+		Timeout: p.a.Timeout,
+		Find: func(ctx context.Context, ref string) ([]job.Choice, error) {
+			api, err := p.connected(ctx)
+			if err != nil {
+				return nil, err
+			}
+			list, err := aws.ListDatabases(ctx, api.RDS)
+			if err != nil {
+				return nil, p.a.TimedOut(err)
+			}
+			out := make([]job.Choice, len(list))
+			for i, d := range list {
+				kind := "instance"
+				if d.Cluster {
+					kind = "cluster"
+				}
+				out[i] = job.Choice{Value: d.Name, Label: d.Name, Cells: []string{d.Name, kind, d.Engine, d.Status}, Detail: text.Join(", ", kind, d.Engine)}
+			}
+			return job.Match(out, ref), nil
+		},
 	}
 }
 

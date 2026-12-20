@@ -72,6 +72,7 @@ type env struct {
 // error handler of fang is empty for that reason.
 func Execute(ctx context.Context, deps Deps, args []string) int {
 	root, a := newRootCmd(deps)
+	args = app.RewriteBarePicks(root, args)
 	root.SetArgs(args)
 	if !deps.Color && deps.Stdout != nil {
 		// fang asks the writer if it is a terminal, and a writer that is not a

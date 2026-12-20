@@ -71,6 +71,23 @@ func TestContractRules(t *testing.T) {
 			want:   "lists-take-output: ck aws ls: ",
 		},
 		{
+			name: "a pick flag with no lookup",
+			damage: func(_, stop, _ *cobra.Command) {
+				stop.Flags().String("rds", "", "")
+				app.MarkPick(stop, "rds")
+			},
+			want: "pick-flags-have-a-lookup: ck aws stop: ",
+		},
+		{
+			name: "a pick flag that is no string",
+			damage: func(_, stop, _ *cobra.Command) {
+				stop.Flags().Int("rds", 0, "")
+				app.MarkPick(stop, "rds")
+				_ = stop.RegisterFlagCompletionFunc("rds", cobra.NoFileCompletions)
+			},
+			want: "pick-flags-have-a-lookup: ck aws stop: ",
+		},
+		{
 			name:   "a command with no explain mark",
 			damage: func(_, _, ls *cobra.Command) { delete(ls.Annotations, "ck/explain") },
 			want:   "commands-declare-explain: ck aws ls: ",

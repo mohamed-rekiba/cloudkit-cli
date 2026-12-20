@@ -99,7 +99,7 @@ func (b *builder) portForwardCmd() *cobra.Command {
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := Forward{Remote: remote, Local: local, Opts: b.values(cmd, "port-forward")}
-			return b.runForward(cmd.Context(), app.FirstArg(args), in)
+			return b.runForward(cmd.Context(), cmd, app.FirstArg(args), in)
 		},
 	}
 	cmd.Flags().IntVar(&remote, "remote", 0, "the port on the instance"+b.remoteHelp())
@@ -145,9 +145,12 @@ func contains(l []string, s string) bool {
 	return false
 }
 
-func (b *builder) runForward(ctx context.Context, ref string, in Forward) error {
+func (b *builder) runForward(ctx context.Context, cmd *cobra.Command, ref string, in Forward) error {
 	u := b.f.UI()
 	if err := Need(NewPrompter(b.f, u), b.instanceLookup(u, map[string]Instance{}), ref); err != nil {
+		return err
+	}
+	if err := b.needBare(u, cmd, "port-forward"); err != nil {
 		return err
 	}
 	supplied := b.suppliers() != "" && len(in.Opts[b.suppliers()]) > 0
@@ -181,6 +184,14 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 	if err != nil {
 		return err
 	}
+	// The instance comes first, then the list of a bare flag such as --rds.
+	inst, err := b.pick(ctx, u, ref, StateRunning)
+	if err != nil {
+		return err
+	}
+	if err := b.pickBare(ctx, u, cmd, "port-forward", in.Opts); err != nil {
+		return err
+	}
 	// Only a flag that gives the port, such as --rds, needs a cloud call here.
 	dest := func(ctx context.Context, _ *ui.Progress) error {
 		var err error
@@ -198,17 +209,13 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 	if in.Local == 0 {
 		in.Local = in.Remote
 	}
-	inst, err := b.pick(ctx, u, ref, StateRunning)
-	if err != nil {
-		return err
-	}
-	cmd, err := b.c.ForwardCommand(inst, in)
+	fwd, err := b.c.ForwardCommand(inst, in)
 	if err != nil {
 		return err
 	}
 	if b.f.G.Explain {
 		// One run of the command, with no reconnect loop: the loop is ck's own.
-		return app.Explain(u, cmd.Step())
+		return app.Explain(u, fwd.Step())
 	}
 	name := app.FirstOf(inst.Name, inst.ID)
 	to := name
@@ -217,5 +224,5 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 	}
 	u.Info("Forwarding localhost:%d -> %s:%d%s. Press Ctrl+C to close.", in.Local, to, in.Remote, b.info.PortVia)
 	ports := fmt.Sprintf(":%d → %s:%d", in.Local, to, in.Remote)
-	return b.f.SSH.ForwardLoopOn(ctx, u, b.info.Key, cmd.Tool, name, ports, cmd.Args)
+	return b.f.SSH.ForwardLoopOn(ctx, u, b.info.Key, fwd.Tool, name, ports, fwd.Args)
 }

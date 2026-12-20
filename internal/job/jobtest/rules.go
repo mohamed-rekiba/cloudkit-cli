@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/app"
 
@@ -15,7 +16,32 @@ import (
 // command. Each call builds a new set, so one caller can fill in Exceptions
 // without a change for the others.
 func ContractRules() []Rule {
-	return []Rule{ArgumentsHaveALookup(), ArgumentsHaveAnExample(), WritesTakeYes(), ListsTakeOutput(), CommandsDeclareExplain()}
+	return []Rule{ArgumentsHaveALookup(), ArgumentsHaveAnExample(), WritesTakeYes(), ListsTakeOutput(), PickFlagsHaveALookup(), CommandsDeclareExplain()}
+}
+
+// PickFlagsHaveALookup fails a command with a pick flag that is no string
+// flag, or that has no completion. A bare pick flag shows a list, so the flag
+// needs the lookup that the completion uses.
+func PickFlagsHaveALookup() Rule {
+	return Rule{
+		Name: "pick-flags-have-a-lookup",
+		Check: func(_ Env, c *cobra.Command) error {
+			var err error
+			c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+				if err != nil || !app.IsPick(f) {
+					return
+				}
+				if f.Value.Type() != "string" {
+					err = fmt.Errorf("--%s is a pick flag of type %s, not string", f.Name, f.Value.Type())
+					return
+				}
+				if _, ok := c.GetFlagCompletionFunc(f.Name); !ok {
+					err = fmt.Errorf("--%s is a pick flag with no completion", f.Name)
+				}
+			})
+			return err
+		},
+	}
 }
 
 // ArgumentsHaveALookup fails a command that tags an argument but has no

@@ -3,6 +3,8 @@ package awscmd
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,6 +37,16 @@ func (f *fakeRDS) DescribeDBInstances(ctx context.Context, in *rds.DescribeDBIns
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if in.DBInstanceIdentifier == nil {
+		// No identifier lists them all, in the order of the names.
+		var out rds.DescribeDBInstancesOutput
+		for _, name := range slices.Sorted(maps.Keys(f.instances)) {
+			i := f.instances[name]
+			i.DBInstanceIdentifier = sdk.String(name)
+			out.DBInstances = append(out.DBInstances, i)
+		}
+		return &out, nil
+	}
 	i, ok := f.instances[sdk.ToString(in.DBInstanceIdentifier)]
 	if !ok {
 		return nil, &rdstypes.DBInstanceNotFoundFault{Message: sdk.String("not found")}
@@ -48,6 +60,15 @@ func (f *fakeRDS) DescribeDBClusters(_ context.Context, in *rds.DescribeDBCluste
 	f.calls = append(f.calls, "cluster "+sdk.ToString(in.DBClusterIdentifier))
 	if f.err != nil {
 		return nil, f.err
+	}
+	if in.DBClusterIdentifier == nil {
+		var out rds.DescribeDBClustersOutput
+		for _, name := range slices.Sorted(maps.Keys(f.clusters)) {
+			c := f.clusters[name]
+			c.DBClusterIdentifier = sdk.String(name)
+			out.DBClusters = append(out.DBClusters, c)
+		}
+		return &out, nil
 	}
 	c, ok := f.clusters[sdk.ToString(in.DBClusterIdentifier)]
 	if !ok {

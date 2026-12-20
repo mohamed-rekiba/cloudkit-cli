@@ -97,6 +97,10 @@ func (b *builder) addFlags(cmd *cobra.Command, job string) {
 			cmd.Flags().StringArray(fl.Name, nil, fl.Usage)
 		default:
 			cmd.Flags().String(fl.Name, fl.Default, fl.Usage)
+			if fl.Pick != nil {
+				app.MarkPick(cmd, fl.Name)
+				fl.Pick.MustFlag(cmd, fl.Name)
+			}
 		}
 	}
 	for _, fl := range b.flags {
@@ -135,6 +139,44 @@ func (b *builder) values(cmd *cobra.Command, job string) Values {
 		v[fl.Name] = []string{f.Value.String()}
 	}
 	return v
+}
+
+// pickBare fills in each pick flag of job that the user gave with no value:
+// it shows the pick list of the flag and puts the choice into v.
+func (b *builder) pickBare(ctx context.Context, u *ui.UI, cmd *cobra.Command, job string, v Values) error {
+	for _, fl := range b.bareFlags(cmd, job) {
+		lk := *fl.Pick
+		lk.Wait = func(ctx context.Context, label string, fn func(ctx context.Context) error) error {
+			return b.call(ctx, u, label, func(ctx context.Context, _ *ui.Progress) error { return fn(ctx) })
+		}
+		c, err := Pick(ctx, NewPrompter(b.f, u), lk, "")
+		if err != nil {
+			return err
+		}
+		v[fl.Name] = []string{c.Value}
+	}
+	return nil
+}
+
+// needBare fails before any call when a bare pick flag of job has no
+// terminal for its list. The error names the command that lists the values.
+func (b *builder) needBare(u *ui.UI, cmd *cobra.Command, job string) error {
+	for _, fl := range b.bareFlags(cmd, job) {
+		if err := Need(NewPrompter(b.f, u), *fl.Pick, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *builder) bareFlags(cmd *cobra.Command, job string) []Flag {
+	var out []Flag
+	for _, fl := range b.flags {
+		if fl.Job == job && fl.Pick != nil && app.NoValue(cmd, fl.Name) {
+			out = append(out, fl)
+		}
+	}
+	return out
 }
 
 // ParsePairs turns the values of a repeatable flag such as --tag into a map.

@@ -58,6 +58,23 @@ An instance list has the columns `NAME`, `ID`, `STATE`, and `ZONE`. When no row 
   try: ck aws ec2 start
 ```
 
+### Pick flags
+
+A flag that names a cloud object is a pick flag: `--rds` on `ec2 port-forward`, and `-c`, `-s`, `--task`, and `--container` on the `ecs` commands. Each one takes its value in three forms:
+
+| Form | What happens |
+|---|---|
+| `--rds my-db` | The value is `my-db`. |
+| `--rds=my-db` | The same. |
+| `--rds` | No value: a pick list of the databases. |
+
+A pick flag is bare when it is the last word, or when the next word starts with a dash. So `ck aws ec2 port-forward --rds --local 15432` shows the list of the instances, then the list of the databases.
+
+- A bare `-c` or `-s` skips `CK_ECS_CLUSTER`, `CK_ECS_SERVICE`, and the saved context, and shows the list.
+- A bare `--task` or `--container` is the same as no flag: the only choice, else a list.
+- A bare flag takes the next word as its value when that word has no dash. Put the instance first: `ck aws ec2 port-forward web-1 --rds`, not `--rds web-1`.
+- With no terminal, a bare flag fails before any call, as a missing name does.
+
 ### The only choice
 
 A lookup that finds one choice takes it with no question, and says so: `Using the only profile: my-profile`. The profile lists of `session`, `switch`, and `login`, the ECS lookups, and the configuration list of `ck gcp session` work this way. With more than one choice and no terminal, the command fails and names the choices.

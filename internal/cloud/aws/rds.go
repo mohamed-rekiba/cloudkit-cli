@@ -66,3 +66,42 @@ func noEndpoint(kind, name, status string) error {
 	}
 	return fmt.Errorf("the %s %q has no endpoint yet (status: %s). Wait until it is available, then run the command again", kind, name, status)
 }
+
+// ListDatabases lists the DB clusters and the DB instances that are in no
+// cluster, the names that --rds takes. An instance in a cluster is left out:
+// the cluster gives the writer endpoint.
+func ListDatabases(ctx context.Context, c RDS) ([]DatabaseInfo, error) {
+	var out []DatabaseInfo
+	cp := rds.NewDescribeDBClustersPaginator(c, &rds.DescribeDBClustersInput{})
+	for cp.HasMorePages() {
+		page, err := cp.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list DB clusters: %w", err)
+		}
+		for _, cl := range page.DBClusters {
+			out = append(out, DatabaseInfo{Name: sdk.ToString(cl.DBClusterIdentifier), Cluster: true, Engine: sdk.ToString(cl.Engine), Status: sdk.ToString(cl.Status)})
+		}
+	}
+	ip := rds.NewDescribeDBInstancesPaginator(c, &rds.DescribeDBInstancesInput{})
+	for ip.HasMorePages() {
+		page, err := ip.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list DB instances: %w", err)
+		}
+		for _, i := range page.DBInstances {
+			if i.DBClusterIdentifier != nil {
+				continue
+			}
+			out = append(out, DatabaseInfo{Name: sdk.ToString(i.DBInstanceIdentifier), Engine: sdk.ToString(i.Engine), Status: sdk.ToString(i.DBInstanceStatus)})
+		}
+	}
+	return out, nil
+}
+
+// DatabaseInfo is one row of ListDatabases.
+type DatabaseInfo struct {
+	Name    string
+	Cluster bool
+	Engine  string
+	Status  string
+}
