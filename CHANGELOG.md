@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/mohamed-rekiba/cloudkit-cli/compare/v1.1.0...v1.1.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **release:** unquarantine ck before the cask runs it ([#17](https://github.com/mohamed-rekiba/cloudkit-cli/issues/17)) ([8472fa4](https://github.com/mohamed-rekiba/cloudkit-cli/commit/8472fa484e5f9c78ccfbdf4fd5dd1e138871b0bd))
+
 ## [1.1.0](https://github.com/mohamed-rekiba/cloudkit-cli/compare/v1.0.1...v1.1.0) (2026-12-20)
 
 
