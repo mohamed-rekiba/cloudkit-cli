@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/mohamed-rekiba/cloudkit-cli/compare/v1.0.0...v1.0.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **release:** read the tap token with .Env in the cask ([#12](https://github.com/mohamed-rekiba/cloudkit-cli/issues/12)) ([3dcfc80](https://github.com/mohamed-rekiba/cloudkit-cli/commit/3dcfc808a9a9bf7a410b1904c82f4689b5258edf))
+
 ## 1.0.0 (2026-12-20)
 
 
