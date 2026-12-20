@@ -1,4 +1,4 @@
-# Python-generated files
+# Python files: only the site in site/ uses Python (uv and Zensical)
 __pycache__/
 *.py[oc]
 build/
@@ -10,3 +10,13 @@ wheels/
 .venv
 
 .DS_Store
+
+# Build output of `make build` and of goreleaser
+/bin/
+/dist/
+
+# The docs site: the output, the copy of docs/, and the uv environment
+/site/_site/
+/site/_docs/
+/site/.cache/
+/site/.venv/

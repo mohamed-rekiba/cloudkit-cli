@@ -1,0 +1,4 @@
+[1mCHECK[m       [1mRESULT[m  [1mDETAIL[m
+aws         [32mok[m      /usr/local/bin/aws
+ck on PATH  [33mwarn[m    two copies
+gcloud      [31mfail[m    not installed

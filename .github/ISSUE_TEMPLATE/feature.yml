@@ -1,0 +1,15 @@
+name: Feature
+description: Ask for a new command or a change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you try to do, and why the commands of today do not do it
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose

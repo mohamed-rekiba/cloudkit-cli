@@ -1,0 +1,5 @@
+[1mNAME[m      [1mSTATE[m    [1mNOTE[m
+web-1     [32mrunning[m  front
+batch     [33mpending[m
+database  [31mstopped[m  kept
+cache     unknown  none

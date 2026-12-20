@@ -1,0 +1,4 @@
+CHECK       RESULT  DETAIL
+aws         ok      /usr/local/bin/aws
+ck on PATH  warn    two copies
+gcloud      fail    not installed

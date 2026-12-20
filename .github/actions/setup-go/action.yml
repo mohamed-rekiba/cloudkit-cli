@@ -1,0 +1,43 @@
+# Installs the Go of go.mod and restores one cache of the modules and the
+# build. Each job gives its own cache name, because the build cache holds
+# what the job compiles: a race build, a lint run, or one GOOS and GOARCH.
+# One shared key would keep only the cache of the job that saved first.
+#
+# The key ends with a hash of the Go files, so a change of code saves a new
+# cache, and a change of docs only uses the one that exists. A pull request
+# reads the caches of main, and the newest cache of its own branch.
+name: Set up Go
+description: Install Go from go.mod, and restore the module and build caches of this job.
+
+inputs:
+  cache-name:
+    description: The name of the cache, one for each kind of job, such as test or build-linux-amd64.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # setup-go saves one cache for all jobs, under a key that never changes
+    # until go.mod does, so its cache is off here.
+    - id: go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false
+
+    - id: dirs
+      shell: bash
+      run: |
+        echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+        echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+    # The Makefile is in the hash, because it pins the version of buf.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.dirs.outputs.mod }}
+          ${{ steps.dirs.outputs.build }}
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ hashFiles('**/*.go', '**/*.proto', 'Makefile') }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-

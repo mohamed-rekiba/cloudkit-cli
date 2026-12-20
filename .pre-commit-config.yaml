@@ -1,0 +1,57 @@
+# Install the hooks once with: pre-commit install
+# Each hook runs a tool from your PATH (language: system), so a hook uses the
+# same version as `make ci`. The commit-msg hook checks the subject of a commit.
+# `default_install_hook_types` installs both kinds of hook with one command.
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: local
+    hooks:
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck -x
+        language: system
+        types: [shell]
+
+      - id: gofmt
+        name: gofmt
+        entry: gofmt -l -w
+        language: system
+        types: [go]
+
+      - id: go-vet
+        name: go vet
+        language: system
+        types: [go]
+        pass_filenames: false
+        entry: go vet ./...
+
+      - id: golangci-lint
+        name: golangci-lint
+        entry: golangci-lint run ./...
+        language: system
+        types: [go]
+        # The linter reads whole packages, so it takes no file names.
+        pass_filenames: false
+
+      # The next three run on push. The tests need Docker.
+      - id: go-test
+        name: go test -race (the tests of CI, in parallel, about a minute)
+        entry: go test -race ./...
+        language: system
+        types: [go]
+        pass_filenames: false
+
+      - id: gitleaks
+        name: gitleaks
+        # --staged scans the change of this commit, and --redact keeps a found
+        # secret out of the output.
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+
+      - id: commit-subject
+        name: commit subject follows Conventional Commits
+        entry: bash scripts/check-commit-subject.sh --file
+        language: system
+        stages: [commit-msg]

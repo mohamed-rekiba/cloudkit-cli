@@ -1,0 +1,5 @@
+# Keep LF on every system. Windows checkout would turn LF into CRLF, and the
+# golden files must match the bytes that ck writes. Shell scripts break on CRLF.
+*.golden text eol=lf
+*.sh text eol=lf
+*.go text eol=lf

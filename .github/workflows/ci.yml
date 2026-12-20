@@ -1,4 +1,7 @@
-# CI: Lint (Shellcheck) and smoke tests. No AWS/GCloud credentials required.
+# CI runs the targets of `make ci`, as a developer machine does, in parallel
+# jobs, plus a title check, the Windows tests, and a build for each OS and
+# CPU. The Go jobs share one setup in .github/actions/setup-go. CI needs no
+# AWS or Google Cloud credentials.
 name: CI
 
 on:
@@ -6,28 +9,163 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # edited: a new title runs the title check again.
+    types: [opened, edited, synchronize, reopened]
+
+# Read only, for each job. No job in this file writes to the repo.
+permissions:
+  contents: read
+
+# A new push to a pull request stops the older run. A run on main finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The targets of `make ci` run in three jobs at the same time. Each job
+  # runs one make target, as on a developer machine.
   lint:
-    name: Shellcheck
+    name: make lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
-      - name: Install Shellcheck
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-name: lint
+
+      # Installs golangci-lint only. `make lint` runs it, as on a developer
+      # machine, so the version here is the one that CI checks with.
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          install-only: true
+
+      # `make lint` runs shellcheck, so the job installs it.
+      - name: Install the tools for the checks
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
-      - name: Run Shellcheck
-        run: make shellcheck
+      - name: Run the linters
+        run: make lint
 
   test:
-    name: Tests
+    name: make test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y jq python3
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-name: test
 
-      - name: Run tests
+      - name: Run the tests
         run: make test
+
+  checks:
+    name: make build tidy-check proto-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-name: checks
+
+      - name: Run the checks
+        run: make build tidy-check proto-check
+
+  # The required check keeps its name, so the branch rules need no change.
+  # It passes only when the three jobs of `make ci` pass.
+  ci:
+    name: make ci
+    needs: [lint, test, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the jobs of make ci
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+
+  pr-title:
+    name: Pull request title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # The title goes through an environment variable, never into the
+      # script text, so a title cannot run a command.
+      - name: Check the title follows Conventional Commits
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: bash scripts/check-commit-subject.sh "$PR_TITLE"
+
+  # The Go tests on Windows, where the file locks, the stop of a child
+  # process, and the swap of the running binary differ. The shell tests
+  # need sh, so they stay on the Linux job. The race detector needs cgo.
+  test-windows:
+    name: go test (windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-name: test-windows
+
+      - name: Run the Go tests
+        run: go test ./...
+
+      # PowerShell 7 and Windows PowerShell 5.1 both run the installer, and
+      # the users have both.
+      - name: Test install.ps1 in PowerShell 7
+        shell: pwsh
+        run: ./test/test_install.ps1
+
+      - name: Test install.ps1 in Windows PowerShell
+        shell: powershell
+        run: ./test/test_install.ps1
+
+  build:
+    name: build (${{ matrix.goos }}, ${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [linux, darwin, windows]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-name: build-${{ matrix.goos }}-${{ matrix.goarch }}
+
+      # CGO is off, so Linux cross-builds every target.
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: make build

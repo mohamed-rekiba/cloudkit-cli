@@ -1,0 +1,162 @@
+{
+ "type": "c4",
+ "level": "component",
+ "title": "ck",
+ "desc": "The parts of ck and who calls whom. The command packages build the commands with the builder, and take the parts of a run from the Factory. Cloud calls reach AWS through the SDK, and reach gcloud, ssh, and rsync through the runner, the one part that starts a program. A plugin cloud calls a plugin program over gRPC.",
+ "names": {
+  "server": "Go package"
+ },
+ "boundaries": [
+  {
+   "id": "ck",
+   "name": "ck",
+   "type": "Software System"
+  }
+ ],
+ "elements": [
+  {
+   "id": "you",
+   "type": "person",
+   "name": "You",
+   "description": "Types a command in a terminal",
+   "col": 1,
+   "row": 0
+  },
+  {
+   "id": "commands",
+   "type": "component",
+   "name": "Command packages",
+   "tech": "Go, cobra",
+   "description": "The root, aws, gcp, doctor, sync, plugin",
+   "col": 1,
+   "row": 1,
+   "parent": "ck"
+  },
+  {
+   "id": "plugincloud",
+   "type": "component",
+   "name": "Plugin cloud",
+   "tech": "Go, go-plugin",
+   "description": "A cloud that a plugin program adds",
+   "col": 0,
+   "row": 1,
+   "parent": "ck"
+  },
+  {
+   "id": "builder",
+   "type": "component",
+   "name": "Builder",
+   "tech": "Go",
+   "description": "Makes the instance commands from cloud parts",
+   "col": 1,
+   "row": 2,
+   "parent": "ck"
+  },
+  {
+   "id": "calls",
+   "type": "component",
+   "name": "Cloud calls",
+   "tech": "Go",
+   "description": "The AWS SDK calls and the gcloud calls",
+   "col": 2,
+   "row": 1,
+   "parent": "ck"
+  },
+  {
+   "id": "factory",
+   "type": "component",
+   "name": "Factory",
+   "tech": "Go",
+   "description": "The screen, the runner, the clock, the paths",
+   "col": 1,
+   "row": 3,
+   "parent": "ck"
+  },
+  {
+   "id": "runner",
+   "type": "component",
+   "name": "Runner",
+   "tech": "Go",
+   "description": "The only part that starts a program",
+   "col": 2,
+   "row": 2,
+   "parent": "ck"
+  },
+  {
+   "id": "program",
+   "type": "system",
+   "external": true,
+   "name": "Plugin program",
+   "description": "ck-cloud-name, checked by its SHA-256",
+   "col": 0,
+   "row": 4
+  },
+  {
+   "id": "tools",
+   "type": "system",
+   "external": true,
+   "name": "System tools",
+   "description": "aws, gcloud, ssh, rsync",
+   "col": 2,
+   "row": 4
+  },
+  {
+   "id": "apis",
+   "type": "system",
+   "external": true,
+   "name": "AWS APIs",
+   "description": "Called by the SDK",
+   "col": 2,
+   "row": 0
+  }
+ ],
+ "relations": [
+  {
+   "from": "you",
+   "to": "commands",
+   "label": "Types a command"
+  },
+  {
+   "from": "commands",
+   "to": "builder",
+   "label": "Build the instance commands with"
+  },
+  {
+   "from": "commands",
+   "to": "plugincloud",
+   "label": "Mount each plugin with"
+  },
+  {
+   "from": "commands",
+   "to": "calls",
+   "label": "Call the cloud with"
+  },
+  {
+   "from": "builder",
+   "to": "factory",
+   "label": "Take the parts from"
+  },
+  {
+   "from": "calls",
+   "to": "runner",
+   "label": "Start a tool with"
+  },
+  {
+   "from": "calls",
+   "to": "apis",
+   "label": "Call",
+   "tech": "AWS SDK"
+  },
+  {
+   "from": "runner",
+   "to": "tools",
+   "label": "Starts"
+  },
+  {
+   "from": "plugincloud",
+   "to": "program",
+   "label": "Calls",
+   "tech": "gRPC, mTLS"
+  }
+ ]
+}

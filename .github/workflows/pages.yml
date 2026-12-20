@@ -1,0 +1,66 @@
+# Builds the site of Cloud Kit with Zensical, adds the install scripts, and
+# publishes both to GitHub Pages. Users install with:
+#   curl -fsSL https://mohamed-rekiba.github.io/cloudkit-cli/install.sh | sh
+# or, on Windows:
+#   irm https://mohamed-rekiba.github.io/cloudkit-cli/install.ps1 | iex
+# The scripts on Pages are the ones on main. They fetch the latest release, so
+# a release needs no new deploy.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    # Only a change to the site or an install script needs a deploy.
+    paths:
+      - scripts/install.sh
+      - scripts/install.ps1
+      - site/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancel one half way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publishes the site
+      id-token: write # proves the deploy comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Build the site
+        working-directory: site
+        run: |
+          uv sync --frozen
+          uv run zensical build
+
+      # The scripts sit at the root of the site, at the root of the site.
+      - name: Add the install scripts
+        run: |
+          cp scripts/install.sh site/_site/install.sh
+          cp scripts/install.ps1 site/_site/install.ps1
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/_site
+
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deploy
