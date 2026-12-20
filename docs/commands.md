@@ -173,10 +173,11 @@ An `<instance>` is a name (the Name tag) or an ID. With no instance, a terminal 
 | `--dry-run` | `prepare` | Print the script, and change nothing. |
 | `--tunnel-user` | `prepare` | The OS user that opens tunnels (`tunnel`). |
 | `--port` | `prepare` | The one port that the tunnel user may listen on (`8080`). |
-| `--remote` | `port-forward` | The port on the instance, or on `--host`. Required without `--rds`. |
-| `--local` | `port-forward` | The port on this machine (`--remote`, or the database port). |
+| `--remote` | `port-forward` | The port on the instance, or on `--host`. Required without `--rds` or `--cache`. |
+| `--local` | `port-forward` | The port on this machine (`--remote`, or the port of the database or cache). |
 | `--host` | `port-forward` | A host that the instance can reach, such as a database endpoint. |
-| `--rds` | `port-forward` | The name of an RDS DB instance or cluster. It excludes `--remote` and `--host`. |
+| `--rds` | `port-forward` | The name of an RDS DB instance or cluster. A bare `--rds` shows a list. It excludes `--remote` and `--host`. |
+| `--cache` | `port-forward` | The name of an ElastiCache cache: serverless, a replication group, or a cache cluster. A bare `--cache` shows a list. It excludes `--rds`, `--remote`, and `--host`. |
 | `--key` | `proxy` | The public key file to push. |
 | `--user` | `proxy` | The OS user on the instance that the key is for. |
 | `--delete`, `--direct`, `--dry-run`, `--exclude`, `--via`, `--watch` | `sync` | The same as `ck sync`. |
@@ -196,6 +197,7 @@ ck aws ec2 ls --state running
 ck aws ec2 ssh i-0123456789abcdef0 -- df -h
 ck aws ec2 port-forward i-0123456789abcdef0 --remote 5432 --host my-host --local 15432
 ck aws ec2 port-forward i-0123456789abcdef0 --rds my-instance --local 15432
+ck aws ec2 port-forward i-0123456789abcdef0 --cache my-cache --local 16379
 ```
 
 ### ECS

@@ -60,7 +60,7 @@ An instance list has the columns `NAME`, `ID`, `STATE`, and `ZONE`. When no row 
 
 ### Pick flags
 
-A flag that names a cloud object is a pick flag: `--rds` on `ec2 port-forward`, and `-c`, `-s`, `--task`, and `--container` on the `ecs` commands. Each one takes its value in three forms:
+A flag that names a cloud object is a pick flag: `--rds` and `--cache` on `ec2 port-forward`, and `-c`, `-s`, `--task`, and `--container` on the `ecs` commands. Each one takes its value in three forms:
 
 | Form | What happens |
 |---|---|
@@ -251,7 +251,7 @@ aws ssm start-session \
 
 | Command | What it shows |
 |---|---|
-| `ssh`, `port-forward` (`ec2`, `gce`) | The `aws` or `gcloud` command, with the endpoint of `--rds`. |
+| `ssh`, `port-forward` (`ec2`, `gce`) | The `aws` or `gcloud` command, with the endpoint of `--rds` or `--cache`. |
 | `tunnel` | The `ssh -N` command. |
 | `sync`, `ck sync` | The `rsync` command. Between two instances: both passes, or with `--direct`, the `ssh` command that runs `rsync` on the first. |
 | `ecs exec`, `ecs logs`, `ecs port-forward` | The `aws` command. |
@@ -292,7 +292,7 @@ A read shows its call the same way, and reads nothing:
 
 The credentials are checked only before a call that fills in a part. A session that has expired does not log in: the command fails and names the login command, or shows it as a step. The guard of a hook shell with no session lets `--explain` run.
 
-When the lookup of `--rds` fails, the error says to pass `--host` and `--remote`, which need no call.
+When the lookup of `--rds` or `--cache` fails, the error says to pass `--host` and `--remote`, which need no call.
 
 `--explain` with `--export` fails: the shell would run what `--explain` prints.
 

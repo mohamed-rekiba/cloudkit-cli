@@ -112,28 +112,40 @@ func (b *builder) portForwardCmd() *cobra.Command {
 // remoteHelp and localHelp add to the help of --remote and --local what a flag
 // of the cloud changes. A flag that excludes --remote gives the port itself.
 func (b *builder) remoteHelp() string {
-	if b.suppliers() == "" {
+	names := b.suppliers()
+	if len(names) == 0 {
 		return " (required)"
 	}
-	return ", or on --host (required without --" + b.suppliers() + ")"
+	return ", or on --host (required without --" + strings.Join(names, " or --") + ")"
 }
 
 func (b *builder) localHelp() string {
-	if b.suppliers() == "" {
+	if len(b.suppliers()) == 0 {
 		return ""
 	}
-	return ", or the database port"
+	return ", or the port of the --" + strings.Join(b.suppliers(), " or --") + " destination"
 }
 
-// suppliers names the flag of port-forward that gives the remote port, such as
-// --rds. It returns "" when the cloud has no such flag.
-func (b *builder) suppliers() string {
+// suppliers names the flags of port-forward that give the remote port, such
+// as --rds and --cache. It is empty when the cloud has no such flag.
+func (b *builder) suppliers() []string {
+	var out []string
 	for _, fl := range b.flags {
 		if fl.Job == "port-forward" && contains(fl.Exclusive, "remote") {
-			return fl.Name
+			out = append(out, fl.Name)
 		}
 	}
-	return ""
+	return out
+}
+
+// supplied says whether the user set a flag that gives the remote port.
+func (b *builder) supplied(v Values) bool {
+	for _, name := range b.suppliers() {
+		if len(v[name]) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(l []string, s string) bool {
@@ -153,7 +165,7 @@ func (b *builder) runForward(ctx context.Context, cmd *cobra.Command, ref string
 	if err := b.needBare(u, cmd, "port-forward"); err != nil {
 		return err
 	}
-	supplied := b.suppliers() != "" && len(in.Opts[b.suppliers()]) > 0
+	supplied := b.supplied(in.Opts)
 	if !supplied {
 		if err := app.CheckPort("--remote", in.Remote); err != nil {
 			return err
@@ -192,7 +204,8 @@ func (b *builder) runForward(ctx context.Context, cmd *cobra.Command, ref string
 	if err := b.pickBare(ctx, u, cmd, "port-forward", in.Opts); err != nil {
 		return err
 	}
-	// Only a flag that gives the port, such as --rds, needs a cloud call here.
+	// Only a flag that gives the port, such as --rds or --cache, needs a cloud
+	// call here.
 	dest := func(ctx context.Context, _ *ui.Progress) error {
 		var err error
 		in, err = b.c.Destination(ctx, in)

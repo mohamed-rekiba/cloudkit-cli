@@ -96,10 +96,18 @@ func dbInstance(address string, port int32, status string) rdstypes.DBInstance {
 // rdsEnv is an ec2Env with the instance web and db as its RDS client.
 func rdsEnv(t *testing.T, db aws.RDS) *ec2Env {
 	t.Helper()
+	return apiEnv(t, func(api *aws.API) { api.RDS = db })
+}
+
+// apiEnv is an ec2Env with the instance web. set adds the other clients.
+func apiEnv(t *testing.T, set func(*aws.API)) *ec2Env {
+	t.Helper()
 	e := newEC2Env(t, web1)
 	e.deps.AWSConnect = func(_ context.Context, tg aws.Target) (*aws.API, error) {
 		e.targets = append(e.targets, tg)
-		return &aws.API{STS: okSTS{}, EC2: e.ec2, RDS: db}, nil
+		api := &aws.API{STS: okSTS{}, EC2: e.ec2}
+		set(api)
+		return api, nil
 	}
 	return e
 }

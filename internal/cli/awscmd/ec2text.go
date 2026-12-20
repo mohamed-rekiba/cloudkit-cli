@@ -34,6 +34,11 @@ DB cluster, and forwards to its endpoint and port through the instance.
 --host. A bare --rds shows a list of the databases. Put the instance before
 it, or the instance becomes the name of the database.
 
+With --cache, Cloud Kit looks up the ElastiCache cache with that name: a
+serverless cache, then a replication group, then a cache cluster. --local
+defaults to the port of the cache. A bare --cache shows a list. --cache
+excludes --rds, --remote, and --host.
+
 The forward starts again when the session ends. Press Ctrl+C to close it.`,
 		Example: `  # Forward port 8080 of the instance
   ck aws ec2 port-forward i-0123456789abcdef0 --remote 8080
@@ -42,7 +47,9 @@ The forward starts again when the session ends. Press Ctrl+C to close it.`,
   # Reach an RDS database
   ck aws ec2 port-forward i-0123456789abcdef0 --rds my-db --local 15432
   # Pick the instance and the database from lists
-  ck aws ec2 port-forward --rds --local 15432`,
+  ck aws ec2 port-forward --rds --local 15432
+  # Reach an ElastiCache cache
+  ck aws ec2 port-forward i-0123456789abcdef0 --cache my-cache --local 16379`,
 	},
 	"tunnel": {
 		Short: "Open a reverse SSH tunnel over SSM",

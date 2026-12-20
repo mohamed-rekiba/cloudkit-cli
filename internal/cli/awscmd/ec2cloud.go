@@ -91,14 +91,46 @@ func (p *ec2Part) Flags() []job.Flag {
 		{Job: "ls", Name: "tag", Type: job.FlagStrings, Usage: "only instances with this tag, as k=v (repeat for more)"},
 		{Job: "port-forward", Name: "host", Type: job.FlagString, Usage: "a host that the instance can reach, such as a database endpoint"},
 		{Job: "port-forward", Name: "rds", Type: job.FlagString, Usage: "the name of an RDS DB instance or cluster (a bare --rds shows a list)", Exclusive: []string{"remote", "host"}, Pick: p.databases()},
+		{Job: "port-forward", Name: "cache", Type: job.FlagString, Usage: "the name of an ElastiCache cache: serverless, a replication group, or a cluster (a bare --cache shows a list)", Exclusive: []string{"remote", "host", "rds"}, Pick: p.caches()},
 	}
+}
+
+// caches lists the names that --cache takes.
+func (p *ec2Part) caches() *job.Lookup {
+	return p.destinations("cache", "ck aws elasticache describe-replication-groups", func(ctx context.Context, api *aws.API) ([]destination, error) {
+		list, err := aws.ListCaches(ctx, api.ElastiCache)
+		out := make([]destination, len(list))
+		for i, c := range list {
+			out[i] = destination{c.Name, c.Kind, c.Engine, c.Status}
+		}
+		return out, err
+	})
 }
 
 // databases lists the names that --rds takes.
 func (p *ec2Part) databases() *job.Lookup {
+	return p.destinations("database", "ck aws rds describe-db-instances", func(ctx context.Context, api *aws.API) ([]destination, error) {
+		list, err := aws.ListDatabases(ctx, api.RDS)
+		out := make([]destination, len(list))
+		for i, d := range list {
+			kind := "instance"
+			if d.Cluster {
+				kind = "cluster"
+			}
+			out[i] = destination{d.Name, kind, d.Engine, d.Status}
+		}
+		return out, err
+	})
+}
+
+// destination is one row of the pick list of --rds or --cache.
+type destination struct{ name, kind, engine, status string }
+
+// destinations builds the lookup of a flag that names where port-forward
+// goes. what names one row, and list reads the rows from the cloud.
+func (p *ec2Part) destinations(what, hint string, list func(context.Context, *aws.API) ([]destination, error)) *job.Lookup {
 	return &job.Lookup{
-		What: "database", Title: "Pick a database",
-		Hint:    "ck aws rds describe-db-instances",
+		What: what, Title: "Pick a " + what, Hint: hint,
 		Header:  []string{"NAME", "KIND", "ENGINE", "STATUS"},
 		Timeout: p.a.Timeout,
 		Find: func(ctx context.Context, ref string) ([]job.Choice, error) {
@@ -106,17 +138,13 @@ func (p *ec2Part) databases() *job.Lookup {
 			if err != nil {
 				return nil, err
 			}
-			list, err := aws.ListDatabases(ctx, api.RDS)
+			rows, err := list(ctx, api)
 			if err != nil {
 				return nil, p.a.TimedOut(err)
 			}
-			out := make([]job.Choice, len(list))
-			for i, d := range list {
-				kind := "instance"
-				if d.Cluster {
-					kind = "cluster"
-				}
-				out[i] = job.Choice{Value: d.Name, Label: d.Name, Cells: []string{d.Name, kind, d.Engine, d.Status}, Detail: text.Join(", ", kind, d.Engine)}
+			out := make([]job.Choice, len(rows))
+			for i, d := range rows {
+				out[i] = job.Choice{Value: d.name, Label: d.name, Cells: []string{d.name, d.kind, d.engine, d.status}, Detail: text.Join(", ", d.kind, d.engine)}
 			}
 			return job.Match(out, ref), nil
 		},
@@ -278,25 +306,35 @@ func (p *ec2Part) Login(ctx context.Context) error {
 
 func (p *ec2Part) Destination(ctx context.Context, in job.Forward) (job.Forward, error) {
 	in.Host = in.Opts.String("host")
-	rds := in.Opts.String("rds")
-	if rds == "" {
+	rds, cache := in.Opts.String("rds"), in.Opts.String("cache")
+	if rds == "" && cache == "" {
 		return in, nil
 	}
 	api, err := p.connected(ctx)
 	if err != nil {
 		return in, err
 	}
-	db, err := app.Call(ctx, p.a.Factory, func(ctx context.Context) (aws.Database, error) {
-		return aws.FindDatabase(ctx, api.RDS, rds)
+	name := app.FirstOf(rds, cache)
+	type endpoint struct {
+		host string
+		port int
+	}
+	at, err := app.Call(ctx, p.a.Factory, func(ctx context.Context) (endpoint, error) {
+		if rds != "" {
+			db, err := aws.FindDatabase(ctx, api.RDS, rds)
+			return endpoint{db.Address, db.Port}, err
+		}
+		c, err := aws.FindCache(ctx, api.ElastiCache, cache)
+		return endpoint{c.Address, c.Port}, err
 	})
 	if err != nil && p.a.G.Explain {
 		// The lookup fills in the endpoint. The person can give it instead.
-		return in, ui.Hint(fmt.Errorf("cannot read the endpoint of %s: %w", rds, err), "pass --host and --remote to skip the lookup")
+		return in, ui.Hint(fmt.Errorf("cannot read the endpoint of %s: %w", name, err), "pass --host and --remote to skip the lookup")
 	}
 	if err != nil {
 		return in, err
 	}
-	in.Host, in.Remote = db.Address, db.Port
+	in.Host, in.Remote = at.host, at.port
 	if in.Local == 0 {
 		in.Local = in.Remote
 	}
