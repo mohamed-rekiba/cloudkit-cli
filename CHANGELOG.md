@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/mohamed-rekiba/cloudkit-cli/compare/v1.0.1...v1.1.0) (2026-12-20)
+
+
+### Features
+
+* **explain:** print the native command with --explain ([#14](https://github.com/mohamed-rekiba/cloudkit-cli/issues/14)) ([dfbba81](https://github.com/mohamed-rekiba/cloudkit-cli/commit/dfbba8112f52d42e9aa2e4283fd0dcf0fe1ff58e))
+
 ## [1.0.1](https://github.com/mohamed-rekiba/cloudkit-cli/compare/v1.0.0...v1.0.1) (2026-12-20)
 
 
