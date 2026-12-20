@@ -54,7 +54,7 @@ func TestPluginAddExplainCopiesAndStartsNothing(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	if !strings.Contains(errOut, "would copy ck-cloud-fake to") {
+	if !strings.Contains(errOut, "would copy "+plugin.FileName("fake")+" to") {
 		t.Errorf("stderr lacks the plan:\n%s", errOut)
 	}
 	if _, err := os.Stat(filepath.Join(dir, plugin.FileName("fake"))); err == nil {

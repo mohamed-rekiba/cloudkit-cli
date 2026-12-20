@@ -104,13 +104,13 @@ func TestExplainChecksNoCredentials(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		run  func(c *Client) error
+		run  func(c *Client, local string) error
 	}{
-		{"tunnel", func(c *Client) error { return c.Tunnel(context.Background(), "ec2-tunnel") }},
-		{"sync", func(c *Client) error {
-			return c.Sync(context.Background(), SyncOptions{Source: "ec2-sync:/data", Dest: c.CacheDir})
+		{"tunnel", func(c *Client, _ string) error { return c.Tunnel(context.Background(), "ec2-tunnel") }},
+		{"sync", func(c *Client, local string) error {
+			return c.Sync(context.Background(), SyncOptions{Source: "ec2-sync:/data", Dest: local})
 		}},
-		{"sync between two instances", func(c *Client) error {
+		{"sync between two instances", func(c *Client, _ string) error {
 			return c.Sync(context.Background(), SyncOptions{Source: "i-0aaaaaaaaaaaaaaa1:/data", Dest: "i-0bbbbbbbbbbbbbbb1:/backup"})
 		}},
 	}
@@ -124,7 +124,7 @@ func TestExplainChecksNoCredentials(t *testing.T) {
 			h.cloud.credsErr = errors.New("expired")
 			h.cloud.ipErr = errors.New("no network")
 
-			if err := tt.run(h.client); err != nil {
+			if err := tt.run(h.client, localDir(t)); err != nil {
 				t.Fatalf("err = %v, want the command", err)
 			}
 			if len(*got) == 0 {
