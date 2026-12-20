@@ -12,6 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ec2instanceconnect"
 	ictypes "github.com/aws/aws-sdk-go-v2/service/ec2instanceconnect/types"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
+	"github.com/aws/aws-sdk-go-v2/service/elasticache"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -62,6 +63,13 @@ type RDS interface {
 	DescribeDBClusters(ctx context.Context, in *rds.DescribeDBClustersInput, opts ...func(*rds.Options)) (*rds.DescribeDBClustersOutput, error)
 }
 
+// ElastiCache is the part of the ElastiCache client that Cloud Kit calls.
+type ElastiCache interface {
+	DescribeServerlessCaches(ctx context.Context, in *elasticache.DescribeServerlessCachesInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeServerlessCachesOutput, error)
+	DescribeReplicationGroups(ctx context.Context, in *elasticache.DescribeReplicationGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeReplicationGroupsOutput, error)
+	DescribeCacheClusters(ctx context.Context, in *elasticache.DescribeCacheClustersInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheClustersOutput, error)
+}
+
 // SSM is the part of the SSM client that Cloud Kit calls.
 type SSM interface {
 	SendCommand(ctx context.Context, in *ssm.SendCommandInput, opts ...func(*ssm.Options)) (*ssm.SendCommandOutput, error)
@@ -77,6 +85,7 @@ type API struct {
 	InstanceConnect InstanceConnect
 	ECS             ECS
 	RDS             RDS
+	ElastiCache     ElastiCache
 	SSM             SSM
 	// Credentials lets Whoami read the expiry time of the session. It is nil
 	// when the expiry is unknown.
@@ -108,9 +117,10 @@ func Connect(ctx context.Context, t Target) (*API, error) {
 				so.Retryables = append([]retry.IsErrorRetryable{retry.IsErrorRetryableFunc(noRetryOnThrottle)}, so.Retryables...)
 			})
 		}),
-		ECS: ecs.NewFromConfig(cfg),
-		RDS: rds.NewFromConfig(cfg),
-		SSM: ssm.NewFromConfig(cfg),
+		ECS:         ecs.NewFromConfig(cfg),
+		RDS:         rds.NewFromConfig(cfg),
+		ElastiCache: elasticache.NewFromConfig(cfg),
+		SSM:         ssm.NewFromConfig(cfg),
 
 		Credentials: cfg.Credentials,
 	}, nil

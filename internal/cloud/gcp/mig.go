@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"slices"
+
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
 )
 
 // GroupType tells whether a managed instance group spans a region or sits in
@@ -98,14 +100,9 @@ func sortGroups(list []Group) {
 // gcloud cannot filter by both at once, so it fails before the call when the
 // caller sets both.
 func (g *GCloud) ListGroups(ctx context.Context, region, zone string) ([]Group, error) {
-	args := []string{"compute", "instance-groups", "managed", "list"}
-	switch {
-	case region != "" && zone != "":
-		return nil, errors.New("--region and --zone exclude each other. Use one of them")
-	case region != "":
-		args = append(args, "--regions", region)
-	case zone != "":
-		args = append(args, "--zones", zone)
+	args, err := listGroupsArgs(region, zone)
+	if err != nil {
+		return nil, err
 	}
 	var raw []rawGroup
 	if err := g.readJSON(ctx, &raw, args...); err != nil {
@@ -117,6 +114,30 @@ func (g *GCloud) ListGroups(ctx context.Context, region, zone string) ([]Group, 
 	}
 	sortGroups(out)
 	return out, nil
+}
+
+// listGroupsArgs are the words of the list call of ListGroups, before
+// --format and --project.
+func listGroupsArgs(region, zone string) ([]string, error) {
+	args := []string{"compute", "instance-groups", "managed", "list"}
+	switch {
+	case region != "" && zone != "":
+		return nil, errors.New("--region and --zone exclude each other. Use one of them")
+	case region != "":
+		args = append(args, "--regions", region)
+	case zone != "":
+		args = append(args, "--zones", zone)
+	}
+	return args, nil
+}
+
+// ListGroupsCmd is the call that ListGroups makes.
+func (g *GCloud) ListGroupsCmd(region, zone string) (run.Cmd, error) {
+	args, err := listGroupsArgs(region, zone)
+	if err != nil {
+		return run.Cmd{}, err
+	}
+	return g.cmd(append(args, "--format=json")...), nil
 }
 
 // FindGroups looks for a group by name in every region and zone. It can return
@@ -141,8 +162,7 @@ func (g *GCloud) FindGroups(ctx context.Context, name string) ([]Group, error) {
 // `-o json` can show fields that Group does not hold.
 func (g *GCloud) Describe(ctx context.Context, grp Group) (Group, json.RawMessage, error) {
 	var full json.RawMessage
-	args := append([]string{"compute", "instance-groups", "managed", "describe", grp.Name}, grp.flags()...)
-	if err := g.readJSON(ctx, &full, args...); err != nil {
+	if err := g.readJSON(ctx, &full, describeArgs(grp)...); err != nil {
 		return Group{}, nil, err
 	}
 	var raw rawGroup
@@ -152,17 +172,36 @@ func (g *GCloud) Describe(ctx context.Context, grp Group) (Group, json.RawMessag
 	return raw.group(), full, nil
 }
 
-// RollingAction starts a rolling replace or restart of the group and writes
-// the output of gcloud to out. gcloud changes the instances in batches. The
-// call returns before the group settles: use WaitStable to wait.
-func (g *GCloud) RollingAction(ctx context.Context, out io.Writer, action string, grp Group) error {
-	args := append([]string{"compute", "instance-groups", "managed", "rolling-action", action, grp.Name}, grp.flags()...)
-	return g.runWithOutput(ctx, out, args...)
+func describeArgs(grp Group) []string {
+	return append([]string{"compute", "instance-groups", "managed", "describe", grp.Name}, grp.flags()...)
 }
 
-// WaitStable blocks until every instance of the group is up to date and
-// healthy. It writes the output of gcloud to out.
+// DescribeCmd is the call that Describe makes.
+func (g *GCloud) DescribeCmd(grp Group) run.Cmd {
+	return g.cmd(append(describeArgs(grp), "--format=json")...)
+}
+
+// RollingActionCmd is the gcloud call of a rolling replace or restart of the
+// group. gcloud changes the instances in batches. The call returns before the
+// group settles: use WaitStable to wait.
+func (g *GCloud) RollingActionCmd(action string, grp Group) run.Cmd {
+	return g.cmd(append([]string{"compute", "instance-groups", "managed", "rolling-action", action, grp.Name}, grp.flags()...)...)
+}
+
+// WaitStableCmd is the gcloud call that blocks until every instance of the
+// group is up to date and healthy.
+func (g *GCloud) WaitStableCmd(grp Group) run.Cmd {
+	return g.cmd(append([]string{"compute", "instance-groups", "managed", "wait-until", grp.Name, "--stable"}, grp.flags()...)...)
+}
+
+// WaitStable runs the call of WaitStableCmd. It writes the output of gcloud to
+// out.
 func (g *GCloud) WaitStable(ctx context.Context, out io.Writer, grp Group) error {
-	args := append([]string{"compute", "instance-groups", "managed", "wait-until", grp.Name, "--stable"}, grp.flags()...)
-	return g.runWithOutput(ctx, out, args...)
+	return g.runCmd(ctx, out, g.WaitStableCmd(grp))
+}
+
+// Apply runs c, a call that changes something, such as the call of
+// RollingActionCmd or ResizeCmd. It writes the output of gcloud to out.
+func (g *GCloud) Apply(ctx context.Context, out io.Writer, c run.Cmd) error {
+	return g.runCmd(ctx, out, c)
 }

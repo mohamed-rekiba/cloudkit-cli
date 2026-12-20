@@ -72,6 +72,9 @@ func (b *builder) runSSH(ctx context.Context, ref, command string, opts Values) 
 	if err != nil {
 		return err
 	}
+	if b.f.G.Explain {
+		return app.Explain(u, c.Step())
+	}
 	// The tool takes the terminal, so the rail must end before it starts.
 	name := app.FirstOf(inst.Name, inst.ID)
 	text := "Opening a shell on " + name + ". Type exit to leave."
@@ -96,7 +99,7 @@ func (b *builder) portForwardCmd() *cobra.Command {
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := Forward{Remote: remote, Local: local, Opts: b.values(cmd, "port-forward")}
-			return b.runForward(cmd.Context(), app.FirstArg(args), in)
+			return b.runForward(cmd.Context(), cmd, app.FirstArg(args), in)
 		},
 	}
 	cmd.Flags().IntVar(&remote, "remote", 0, "the port on the instance"+b.remoteHelp())
@@ -109,28 +112,40 @@ func (b *builder) portForwardCmd() *cobra.Command {
 // remoteHelp and localHelp add to the help of --remote and --local what a flag
 // of the cloud changes. A flag that excludes --remote gives the port itself.
 func (b *builder) remoteHelp() string {
-	if b.suppliers() == "" {
+	names := b.suppliers()
+	if len(names) == 0 {
 		return " (required)"
 	}
-	return ", or on --host (required without --" + b.suppliers() + ")"
+	return ", or on --host (required without --" + strings.Join(names, " or --") + ")"
 }
 
 func (b *builder) localHelp() string {
-	if b.suppliers() == "" {
+	if len(b.suppliers()) == 0 {
 		return ""
 	}
-	return ", or the database port"
+	return ", or the port of the --" + strings.Join(b.suppliers(), " or --") + " destination"
 }
 
-// suppliers names the flag of port-forward that gives the remote port, such as
-// --rds. It returns "" when the cloud has no such flag.
-func (b *builder) suppliers() string {
+// suppliers names the flags of port-forward that give the remote port, such
+// as --rds and --cache. It is empty when the cloud has no such flag.
+func (b *builder) suppliers() []string {
+	var out []string
 	for _, fl := range b.flags {
 		if fl.Job == "port-forward" && contains(fl.Exclusive, "remote") {
-			return fl.Name
+			out = append(out, fl.Name)
 		}
 	}
-	return ""
+	return out
+}
+
+// supplied says whether the user set a flag that gives the remote port.
+func (b *builder) supplied(v Values) bool {
+	for _, name := range b.suppliers() {
+		if len(v[name]) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(l []string, s string) bool {
@@ -142,12 +157,15 @@ func contains(l []string, s string) bool {
 	return false
 }
 
-func (b *builder) runForward(ctx context.Context, ref string, in Forward) error {
+func (b *builder) runForward(ctx context.Context, cmd *cobra.Command, ref string, in Forward) error {
 	u := b.f.UI()
 	if err := Need(NewPrompter(b.f, u), b.instanceLookup(u, map[string]Instance{}), ref); err != nil {
 		return err
 	}
-	supplied := b.suppliers() != "" && len(in.Opts[b.suppliers()]) > 0
+	if err := b.needBare(u, cmd, "port-forward"); err != nil {
+		return err
+	}
+	supplied := b.supplied(in.Opts)
 	if !supplied {
 		if err := app.CheckPort("--remote", in.Remote); err != nil {
 			return err
@@ -165,14 +183,29 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 		return err
 	}
 	b.begin(u, "port-forward", ref)
-	err := b.call(ctx, u, "Checking the credentials", func(ctx context.Context, p *ui.Progress) error {
-		p.Result("Checked the credentials  " + b.c.Place())
-		return b.c.Login(ctx)
-	})
+	// The check only says yes or no. Under --explain it runs only before a
+	// call that fills in the command, so an expired session fails with the
+	// login hint and not with an error of the SDK.
+	var err error
+	if !b.f.G.Explain || supplied || !b.refIsEnough(ref) {
+		err = b.call(ctx, u, "Checking the credentials", func(ctx context.Context, p *ui.Progress) error {
+			p.Result("Checked the credentials  " + b.c.Place())
+			return b.c.Login(ctx)
+		})
+	}
 	if err != nil {
 		return err
 	}
-	// Only a flag that gives the port, such as --rds, needs a cloud call here.
+	// The instance comes first, then the list of a bare flag such as --rds.
+	inst, err := b.pick(ctx, u, ref, StateRunning)
+	if err != nil {
+		return err
+	}
+	if err := b.pickBare(ctx, u, cmd, "port-forward", in.Opts); err != nil {
+		return err
+	}
+	// Only a flag that gives the port, such as --rds or --cache, needs a cloud
+	// call here.
 	dest := func(ctx context.Context, _ *ui.Progress) error {
 		var err error
 		in, err = b.c.Destination(ctx, in)
@@ -189,13 +222,13 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 	if in.Local == 0 {
 		in.Local = in.Remote
 	}
-	inst, err := b.pick(ctx, u, ref, StateRunning)
+	fwd, err := b.c.ForwardCommand(inst, in)
 	if err != nil {
 		return err
 	}
-	cmd, err := b.c.ForwardCommand(inst, in)
-	if err != nil {
-		return err
+	if b.f.G.Explain {
+		// One run of the command, with no reconnect loop: the loop is ck's own.
+		return app.Explain(u, fwd.Step())
 	}
 	name := app.FirstOf(inst.Name, inst.ID)
 	to := name
@@ -204,5 +237,5 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 	}
 	u.Info("Forwarding localhost:%d -> %s:%d%s. Press Ctrl+C to close.", in.Local, to, in.Remote, b.info.PortVia)
 	ports := fmt.Sprintf(":%d → %s:%d", in.Local, to, in.Remote)
-	return b.f.SSH.ForwardLoopOn(ctx, u, b.info.Key, cmd.Tool, name, ports, cmd.Args)
+	return b.f.SSH.ForwardLoopOn(ctx, u, b.info.Key, fwd.Tool, name, ports, fwd.Args)
 }

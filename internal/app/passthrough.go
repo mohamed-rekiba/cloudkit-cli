@@ -105,11 +105,15 @@ func (t *PassThroughs) Add(cmd *cobra.Command, p PassThrough) {
 	cmd.Args = cobra.ArbitraryArgs
 	cmd.DisableFlagParsing = true
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		args = t.takeExplain(args)
 		if len(args) == 0 || isHelp(args[0]) {
 			return cmd.Help()
 		}
-		if err := t.RequireSession(cmd.Context(), p); err != nil {
-			return err
+		// The session check only says yes or no, so --explain skips it.
+		if !f.G.Explain {
+			if err := t.RequireSession(cmd.Context(), p); err != nil {
+				return err
+			}
 		}
 		if err := run.Need(f.Runner(), p.Tool); err != nil {
 			return err
@@ -119,7 +123,20 @@ func (t *PassThroughs) Add(cmd *cobra.Command, p PassThrough) {
 	cmd.ValidArgsFunction = func(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		return t.complete(cmd.Context(), p, append(append([]string{}, args...), toComplete))
 	}
-	AddGroup(cmd, "Programs", t.newExecCmd(cmd, p))
+	MarkExplain(cmd, ExplainShows)
+	AddGroup(cmd, "Programs", MarkExplainAll(ExplainShows, t.newExecCmd(cmd, p))...)
+}
+
+// takeExplain reads --explain at the start of args. cmd parses no flag, so
+// cobra leaves "ck --explain aws s3 ls" as the words "--explain s3 ls". The
+// cloud tools have no --explain, so a leading one is for ck. A later one goes
+// to the tool as typed.
+func (t *PassThroughs) takeExplain(args []string) []string {
+	for len(args) > 0 && args[0] == "--explain" {
+		t.f.G.Explain = true
+		args = args[1:]
+	}
+	return args
 }
 
 func isHelp(s string) bool { return s == "-h" || s == "--help" }
@@ -138,14 +155,17 @@ func (t *PassThroughs) newExecCmd(parent *cobra.Command, p PassThrough) *cobra.C
 		// The program brings its own flags, so cobra must not read any.
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			args = t.takeExplain(args)
 			if len(args) == 1 && isHelp(args[0]) {
 				return cmd.Help()
 			}
 			if len(args) < 2 || args[0] != "--" {
 				return ui.Hint(errors.New("put the program after --"), use)
 			}
-			if err := t.RequireSession(cmd.Context(), p); err != nil {
-				return err
+			if !f.G.Explain {
+				if err := t.RequireSession(cmd.Context(), p); err != nil {
+					return err
+				}
 			}
 			prog := args[1]
 			if err := run.Need(f.Runner(), run.Tool{Name: prog, Hint: "Check the name, and that the folder of the program is on PATH"}); err != nil {
@@ -162,6 +182,10 @@ func (t *PassThroughs) newExecCmd(parent *cobra.Command, p PassThrough) *cobra.C
 // because the program has printed its own.
 func (t *PassThroughs) runWithSession(ctx context.Context, p PassThrough, name string, args []string) error {
 	f := t.f
+	if f.G.Explain {
+		// The command never carries the session variables, so none can leak.
+		return Explain(f.UI(), Step{Tool: name, Args: args})
+	}
 	env, err := t.sessionEnv(ctx, p)
 	if err != nil {
 		return err

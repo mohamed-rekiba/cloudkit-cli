@@ -65,7 +65,7 @@ func TestInstallFindsALineWrittenByHandInEachForm(t *testing.T) {
 			if !p.Loaded || p.Changes {
 				t.Fatalf("Loaded = %v, Changes = %v, want a found line and no change", p.Loaded, p.Changes)
 			}
-			apply(t, w, Zsh, "", false)
+			apply(t, w, Zsh, "")
 
 			if got := w.read(w.path(".zshrc")); got != orig {
 				t.Errorf(".zshrc changed:\n%s", got)
@@ -94,7 +94,7 @@ func TestInstallFindsALineInAnotherStartupFileAndSaysWhere(t *testing.T) {
 			w.write(tt.file, tt.line+"\n")
 			w.write(".zshrc", "export A=1\n")
 
-			p := apply(t, w, tt.shell, "", false)
+			p := apply(t, w, tt.shell, "")
 
 			if p.Target != w.path(tt.file) || !p.Loaded {
 				t.Errorf("Target = %q, Loaded = %v, want the file %s that has the line", p.Target, p.Loaded, tt.file)
@@ -126,7 +126,7 @@ func TestInstallFindsAHandWrittenLineInPowerShell(t *testing.T) {
 		form = strings.ReplaceAll(form, "{HOME}", w.home)
 		w.write("ps/profile.ps1", form+"\n")
 
-		p := apply(t, w, PowerShell, "", false)
+		p := apply(t, w, PowerShell, "")
 
 		if !p.Loaded || w.read(profile) != form+"\n" {
 			t.Errorf("form %q: Loaded = %v, profile = %q", form, p.Loaded, w.read(profile))
@@ -146,7 +146,7 @@ func TestInstallDoesNotCountALineThatDoesNotLoadTheFile(t *testing.T) {
 			w := newWorld(t, "linux")
 			w.write(".zshrc", tt.rc)
 
-			p := apply(t, w, Zsh, "", false)
+			p := apply(t, w, Zsh, "")
 
 			got := w.read(w.path(".zshrc"))
 			if p.Loaded || strings.Count(got, MarkerStart) != 1 {
@@ -156,37 +156,16 @@ func TestInstallDoesNotCountALineThatDoesNotLoadTheFile(t *testing.T) {
 	}
 }
 
-func TestInstallTurnsAnOldBlockIntoTheNewBlock(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t, "linux")
-	line := `[ -f "$HOME/.config/cloudkit/shell/ck.zsh" ] && source "$HOME/.config/cloudkit/shell/ck.zsh"`
-	w.write(".zshrc", "export A=1\n\n# >>> ck >>>\n"+line+"\n# <<< ck <<<\nexport B=2\n")
-
-	p := apply(t, w, Zsh, "", false)
-
-	got := w.read(w.path(".zshrc"))
-	want := "export A=1\n\n" + p.Block + "export B=2\n"
-	if got != want {
-		t.Errorf(".zshrc = %q, want %q", got, want)
-	}
-	if !p.OldBlock {
-		t.Error("OldBlock = false")
-	}
-	if strings.Contains(got, "# >>> ck >>>") {
-		t.Error("the old marker is left")
-	}
-}
-
-func TestInstallAddsTheBlockOnceWhenALoadingLineIsInAnotherFileAndAnOldBlockIsHere(t *testing.T) {
+func TestInstallKeepsOneBlockWhenALoadingLineIsInAnotherFile(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, "linux")
 	w.write(".zshenv", "source ~/.config/cloudkit/shell/ck.zsh\n")
-	w.write(".zshrc", "# >>> ck >>>\nsource ~/.config/cloudkit/shell/ck.zsh\n# <<< ck <<<\n")
+	w.write(".zshrc", MarkerStart+"\nsource ~/.config/cloudkit/shell/ck.zsh\n"+MarkerEnd+"\n")
 
-	apply(t, w, Zsh, "", false)
+	apply(t, w, Zsh, "")
 
-	if got := w.read(w.path(".zshrc")); strings.Count(got, MarkerStart) != 1 || strings.Contains(got, "# >>> ck >>>") {
-		t.Errorf(".zshrc = %q, want the old block turned into the new one", got)
+	if got := w.read(w.path(".zshrc")); strings.Count(got, MarkerStart) != 1 {
+		t.Errorf(".zshrc = %q, want one block", got)
 	}
 }
 
@@ -201,7 +180,7 @@ func TestInstallThroughALinkAddsTheLineToTheRealFile(t *testing.T) {
 		t.Fatalf("Symlink = %v, Editable = %v, Real = %q, Changes = %v", p.Symlink, p.Editable, p.Real, p.Changes)
 	}
 	p.ThroughLink = true
-	if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{Version: "1.2.3"}), false); err != nil {
+	if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{Version: "1.2.3"})); err != nil {
 		t.Fatal(err)
 	}
 
@@ -233,7 +212,7 @@ func TestInstallThroughALinkWithNoYesChangesNothing(t *testing.T) {
 	dest := w.write("dotfiles/zshrc", "export A=1\n")
 	linkTo(t, dest, w.path(".zshrc"))
 
-	p := apply(t, w, Zsh, "", false) // no yes, so ThroughLink is false
+	p := apply(t, w, Zsh, "") // no yes, so ThroughLink is false
 
 	if got := w.read(dest); got != "export A=1\n" {
 		t.Errorf("real file = %q, want it untouched", got)
@@ -262,7 +241,7 @@ func TestInstallFollowsAChainOfLinks(t *testing.T) {
 		t.Errorf("Real = %q, want the end of the chain %q", p.Real, wantReal)
 	}
 	p.ThroughLink = true
-	if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{}), false); err != nil {
+	if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{})); err != nil {
 		t.Fatal(err)
 	}
 
@@ -323,7 +302,7 @@ func TestInstallThroughALinkThatCkMayNotEditChangesNothing(t *testing.T) {
 			if p.Editable || !strings.Contains(p.NoEdit, tt.reason) {
 				t.Fatalf("Editable = %v, NoEdit = %q, want a reason with %q", p.Editable, p.NoEdit, tt.reason)
 			}
-			if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{}), false); err != nil {
+			if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{})); err != nil {
 				t.Fatal(err)
 			}
 
@@ -355,7 +334,7 @@ func TestInstallOnALinkThatHasTheBlockNeedsNoQuestion(t *testing.T) {
 	}
 }
 
-func TestUninstallRemovesTheBlockALineWithNoMarkersAndAnOldBlock(t *testing.T) {
+func TestUninstallRemovesTheBlockAndALineWithNoMarkers(t *testing.T) {
 	t.Parallel()
 	const line = `[ -f "$HOME/.config/cloudkit/shell/ck.zsh" ] && source "$HOME/.config/cloudkit/shell/ck.zsh"`
 	tests := []struct {
@@ -364,7 +343,6 @@ func TestUninstallRemovesTheBlockALineWithNoMarkersAndAnOldBlock(t *testing.T) {
 		{"block", "export A=1\n" + MarkerStart + "\n" + line + "\n" + MarkerEnd + "\nexport B=2\n"},
 		{"line with no markers", "export A=1\n" + line + "\nexport B=2\n"},
 		{"tilde and dot", "export A=1\n. ~/.config/cloudkit/shell/ck.zsh\nexport B=2\n"},
-		{"old block", "export A=1\n# >>> ck >>>\n" + line + "\n# <<< ck <<<\nexport B=2\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -562,7 +540,7 @@ func TestInstallInALinkedDropInAsksBeforeItWritesThroughTheLink(t *testing.T) {
 			content := Content(tt.shell, ContentOptions{Version: "1.2.3"})
 
 			// Without a yes, the real file must stay as it is.
-			if err := p.Apply(t.Context(), content, false); err != nil {
+			if err := p.Apply(t.Context(), content); err != nil {
 				t.Fatal(err)
 			}
 			after := ""
@@ -576,7 +554,7 @@ func TestInstallInALinkedDropInAsksBeforeItWritesThroughTheLink(t *testing.T) {
 			// With a yes, the block goes in the real file and the link stays a
 			// link.
 			p.ThroughLink = true
-			if err := p.Apply(t.Context(), content, false); err != nil {
+			if err := p.Apply(t.Context(), content); err != nil {
 				t.Fatal(err)
 			}
 			if got := w.read(realFile); !strings.Contains(got, p.Block) || !strings.HasPrefix(got, before) {
@@ -607,7 +585,7 @@ func TestFunctionsStopWhenTheContextIsDone(t *testing.T) {
 	}{
 		{"Detect", func() error { _, err := Detect(ctx, w.Env(), Zsh, ""); return err }},
 		{"Install", func() error { _, err := Install(ctx, w.Env(), Zsh, InstallOptions{}); return err }},
-		{"Apply", func() error { return plan.Apply(ctx, "x", false) }},
+		{"Apply", func() error { return plan.Apply(ctx, "x") }},
 		{"FindInstalled", func() error { _, err := FindInstalled(ctx, w.Env(), Zsh, ""); return err }},
 		{"Removal.Apply", func() error { return Removal{ShellFile: plan.ShellFile}.Apply(ctx) }},
 		{"Refresh", func() error { _, err := Refresh(ctx, w.Env(), "1.2.3", nil); return err }},

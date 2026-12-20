@@ -1,9 +1,7 @@
 package gcpcmd
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -69,13 +67,15 @@ fails and names ck gcp mig ls.`,
 					change = fmt.Sprintf("from %d to %d %s", grp.TargetSize, size, text.Plural(size, "instance"))
 					detail = fmt.Sprintf("%d → %s", grp.TargetSize, detail)
 				}
-				err = a.changeGroup(ctx, u, a.gcloud(f), grp, migChange{
+				g := a.gcloud(f)
+				start := g.ResizeCmd(grp, size)
+				if a.G.Explain {
+					return explainGroup(u, g, grp, start, wait)
+				}
+				err = a.changeGroup(ctx, u, g, grp, migChange{
 					Doing: "Resizing", Past: "Resized", Asked: "Asked gcloud to resize",
 					Question: fmt.Sprintf("Resize %s %s?", grp.Label(), change),
-					Detail:   detail, Wait: wait,
-					Start: func(ctx context.Context, out io.Writer) error {
-						return a.gcloud(f).Resize(ctx, out, grp, size)
-					},
+					Detail:   detail, Wait: wait, Cmd: start,
 				})
 				if err != nil {
 					return err

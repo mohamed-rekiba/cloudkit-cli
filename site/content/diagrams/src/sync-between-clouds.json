@@ -1,0 +1,15 @@
+{
+ "title": "Sync between two instances",
+ "desc": "By default, ck copies the files of an EC2 instance into the relay folder on your machine, then from the relay folder to a GCE instance. With --direct, the first instance sends the files to the second one, and the data does not pass through your machine.",
+ "names": {"you": "Your machine", "server": "Instance"},
+ "nodes": [
+  {"id": "a", "text": "EC2 instance\nThe source", "col": 0, "row": 0, "kind": "server", "icon": "aws-ec2"},
+  {"id": "r", "text": "Relay folder\nOn your machine", "col": 1, "row": 0, "kind": "you", "shape": "stored-data"},
+  {"id": "b", "text": "GCE instance\nThe destination", "col": 2, "row": 0, "kind": "server"}
+ ],
+ "edges": [
+  {"from": "a", "to": "r", "label": "pass 1"},
+  {"from": "r", "to": "b", "label": "pass 2"},
+  {"from": "a", "to": "b", "label": "--direct: one pass", "loop": "below", "tone": "pass"}
+ ]
+}

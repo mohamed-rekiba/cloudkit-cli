@@ -143,8 +143,8 @@ func TestFinishSession(t *testing.T) {
 			wantStderr: []string{"The shell is unchanged", ShellInstallHint},
 		},
 		{
-			name: "in a shell with the older file it says to install again", env: map[string]string{"CK_SHELL": "zsh"},
-			wantStderr: []string{"older shell file", ShellInstallHint},
+			name: "in a shell with no prompt hook it says to install again", env: map[string]string{"CK_SHELL": "zsh"},
+			wantStderr: []string{"without its prompt hook", ShellInstallHint},
 		},
 	}
 	for _, tt := range tests {
@@ -193,8 +193,8 @@ func TestFinishLogout(t *testing.T) {
 		},
 		{
 			finishCase: finishCase{
-				name: "in a shell with the older file it says to install again", env: map[string]string{"CK_SHELL": "bash"},
-				wantStderr: []string{"older shell file", ShellInstallHint},
+				name: "in a shell with no prompt hook it says to install again", env: map[string]string{"CK_SHELL": "bash"},
+				wantStderr: []string{"without its prompt hook", ShellInstallHint},
 			},
 		},
 	}

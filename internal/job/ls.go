@@ -35,6 +35,13 @@ func (b *builder) runLs(ctx context.Context, filter ListFilter) error {
 	}
 	u := b.f.UI()
 	b.begin(u, "ls", "")
+	if b.f.G.Explain {
+		steps, err := b.c.ExplainList(filter)
+		if err != nil {
+			return err
+		}
+		return app.Explain(u, steps...)
+	}
 	list := []Instance{}
 	place := b.c.Place()
 	err := b.call(ctx, u, "Listing instances", func(ctx context.Context, p *ui.Progress) error {

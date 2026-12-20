@@ -49,6 +49,7 @@ func RunCloud(t *testing.T, c job.Parts) {
 		_ = c.Waits(a, false)
 	}
 	_ = c.Place()
+	checkExplain(t, c)
 	for _, tunnel := range []bool{true, false} {
 		if c.DefaultHost(tunnel) == "" {
 			t.Errorf("DefaultHost(%v) is empty", tunnel)
@@ -89,5 +90,24 @@ func checkFlags(t *testing.T, flags []job.Flag) {
 				t.Errorf("flag %q has the default %q, not a number", key, f.Default)
 			}
 		}
+	}
+}
+
+// checkExplain tests the answers of the Explainer part. They need no call,
+// so they work here with no cloud data.
+func checkExplain(t *testing.T, c job.Parts) {
+	t.Helper()
+	steps, err := c.ExplainList(job.ListFilter{})
+	if err != nil || len(steps) == 0 {
+		t.Errorf("ExplainList = %v, %v, want at least one step", steps, err)
+	}
+	for _, s := range steps {
+		if (s.Tool == "") == (s.Note == "") {
+			t.Errorf("ExplainList step %+v must have a tool or a note, not both", s)
+		}
+	}
+	// An empty name never says enough: the builder must look it up.
+	if inst, ok := c.ExplainFind(""); ok {
+		t.Errorf("ExplainFind(\"\") = %+v, true; want false", inst)
 	}
 }

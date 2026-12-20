@@ -14,7 +14,7 @@ ck doctor --host my-host --remote
   try: ck aws session
 ```
 
-The terminal has no session of that cloud. Run `ck aws session` or `ck gcp session`. A new terminal always starts with no session.
+The terminal has no session of that cloud. Run `ck aws session` or `ck gcp session`. A new terminal always starts with no session. See [Sessions and terminals](concepts/sessions.md#a-terminal-with-no-session).
 
 ## "The shell is unchanged."
 
@@ -22,9 +22,7 @@ The terminal has no session of that cloud. Run `ck aws session` or `ck gcp sessi
 The shell is unchanged. Run `ck shell install` to load ck in your shell, then run this command as `ck`.
 ```
 
-The shell hook is not loaded, so a session command cannot change your terminal. Run `ck shell install`, then open a new terminal. If your startup file is a link, `ck` writes the shell file, leaves the link alone, and prints the block to add by hand.
-
-`ck aws region` fails in this case, because it only changes the shell.
+The prompt hook is not loaded, so a session command cannot change your terminal. Run `ck shell install`, then open a new terminal. If your startup file is a link, `ck` writes the shell file, leaves the link alone, and prints the block to add by hand. See [Sessions and terminals](concepts/sessions.md).
 
 ## A tool is missing
 
@@ -53,7 +51,28 @@ Run the command in the hint to see the names. Check the profile and the region o
   try: ck aws ec2 ls
 ```
 
-A pick list needs a person at a terminal. In a script, name the instance.
+A pick list needs a person at a terminal. In a script, name the instance. To get the names, run `ck aws ec2 ls -o json`. See [Pick lists](concepts/pick-lists.md#no-terminal).
+
+## A pick flag fails with no terminal
+
+```text
+✗ name the profile. There is no pick list without a terminal, or with -o json
+```
+
+A bare pick flag, such as `--rds` with no value, shows a pick list. With no terminal, it fails before any call. Give the value: `--rds my-db` or `--rds=my-db`. See [Pick lists](concepts/pick-lists.md#pick-flags).
+
+## A pick flag takes the wrong word
+
+`ck aws ec2 port-forward --rds web-1` reads `web-1` as the value of `--rds`. Put the instance first: `ck aws ec2 port-forward web-1 --rds`.
+
+## --explain fails or shows less than you expect
+
+- **It fails with no terminal.** A part of the command is missing, so `ck` needs a lookup, and a lookup needs a pick list or a name. Pass every part (an ID, `--host` and `--remote`, or `--zone`) and `--explain` makes no call. See [the fill-in rule](concepts/explain.md#the-fill-in-rule).
+- **It names a login command.** The session has expired, and `--explain` does not log in. Run the login command, then run `--explain` again.
+- **It fails with a missing tool.** `--explain` still checks that `aws`, `gcloud`, `ssh`, and `session-manager-plugin` are installed. Install the tool.
+- **The shown command fails when you run it.** `--explain` does not check the credentials, the state of the instance, or whether an ID exists. Only `ck gcp session --explain` runs a token check.
+- **`ck aws s3 ls --explain` runs the tool.** A `--explain` after the words goes to the cloud tool. Write `ck --explain aws s3 ls`.
+- **It fails with `--export`.** The two flags do not work together.
 
 ## The credentials are not valid
 
@@ -61,7 +80,7 @@ The login has ended. Run `ck aws session` or `ck aws login`. For Google Cloud, r
 
 ## A call timed out
 
-Pass a longer limit: `ck aws ec2 ls --timeout 60s`. The limit is for short calls. Shells, tunnels, and waits have none.
+Pass a longer limit: `ck aws ec2 ls --timeout 60s`. The limit is for short calls. Shells, tunnels, and waits have none. See [Output, errors, and questions](concepts/output.md#time-limits).
 
 ## SSM problems on AWS
 
@@ -79,23 +98,24 @@ Pass a longer limit: `ck aws ec2 ls --timeout 60s`. The limit is for short calls
 ## A tunnel does not stay up
 
 - `remote port forwarding failed`: another session holds the port. The tunnel stops at once. Close the other session.
-- After five failed tries in a row, `ck` stops and exits with the code of the last try. Run `ck doctor --host my-host` to find the cause.
+- After five failed tries in a row, `ck` stops and exits with the code of the last try. Run `ck doctor --host my-host` to find the cause. See [Reconnects and locks](concepts/reconnects.md).
+- `a tunnel for 'my-host' is already running`: a [lock](concepts/reconnects.md#locks) holds the host entry. Close the first tunnel, or run the `kill` command in the message.
 
 ## A sync fails
 
-Run `ck doctor --host my-host --remote`. It checks that the entry works and that `rsync` is on the instance. Use `--dry-run` to see the plan.
+Run `ck doctor --host my-host --remote`. It checks that the entry works and that `rsync` is on the instance. Use `--dry-run` to see the plan. See [Host entries and SSH keys](concepts/host-entries.md).
 
 ## A plugin does not run
 
-`ck plugin ls` checks the SHA-256 of each program. If the file changed, `ck` stops using it. Run `ck plugin rm <name>`, then `ck plugin add <file>` again.
+`ck plugin ls` checks the SHA-256 of each program. If the file changed, `ck` stops using it. Run `ck plugin rm <name>`, then `ck plugin add <file>` again. See [Plugins](plugins.md).
 
 ## Windows: a file named ck.exe.old
 
-An update renames a running `ck.exe` to `ck.exe.old`. `ck` deletes it on its next run. If a tunnel from an older version still runs, Windows keeps the file until that tunnel ends.
+An update renames the running `ck.exe` to `ck.exe.old`, because Windows does not let a running file be deleted. The next update deletes it. While a `ck` still runs from that file, for example a tunnel, Windows keeps it, and the update renames it to `ck.exe.old.<number>` so the name is free again.
 
 ## More output
 
-`--verbose` logs each call to a system tool on stderr. Add it to a failing command.
+`--verbose` logs each call to a system tool on stderr. Add it to a failing command. To see the command without running it, add `--explain`.
 
 ## File an issue
 

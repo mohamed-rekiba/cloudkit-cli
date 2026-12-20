@@ -880,3 +880,10 @@ body[data-md-color-scheme="default"] {
     transform: none;
   }
 }
+
+/* The theme hides a #only-dark picture in the light scheme, but shows a
+   #only-light picture in both. Hide it in the dark scheme, so each diagram
+   follows the toggle of the site and not the setting of the system. */
+[data-md-color-scheme="slate"] img[src$="#only-light"] {
+  display: none;
+}

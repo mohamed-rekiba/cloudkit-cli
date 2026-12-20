@@ -2,6 +2,8 @@ package gcp
 
 import (
 	"context"
+
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
 )
 
 // GroupInstance is one row of `ck gcp mig instances`: an instance of a group
@@ -27,12 +29,20 @@ type rawGroupInstance struct {
 	} `json:"version"`
 }
 
+func groupInstancesArgs(grp Group) []string {
+	return append([]string{"compute", "instance-groups", "managed", "list-instances", grp.Name}, grp.flags()...)
+}
+
+// GroupInstancesCmd is the call that GroupInstances makes.
+func (g *GCloud) GroupInstancesCmd(grp Group) run.Cmd {
+	return g.cmd(append(groupInstancesArgs(grp), "--format=json")...)
+}
+
 // GroupInstances lists the instances of a group. It keeps the order of
 // gcloud, so the rows do not jump between two calls.
 func (g *GCloud) GroupInstances(ctx context.Context, grp Group) ([]GroupInstance, error) {
-	args := append([]string{"compute", "instance-groups", "managed", "list-instances", grp.Name}, grp.flags()...)
 	var raw []rawGroupInstance
-	if err := g.readJSON(ctx, &raw, args...); err != nil {
+	if err := g.readJSON(ctx, &raw, groupInstancesArgs(grp)...); err != nil {
 		return nil, err
 	}
 	out := make([]GroupInstance, len(raw))

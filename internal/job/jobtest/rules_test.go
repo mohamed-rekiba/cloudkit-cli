@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/app"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/job"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/job/jobtest"
 )
@@ -27,6 +28,8 @@ func contractTree() (root, stop, ls *cobra.Command) {
 	ls = &cobra.Command{Use: "ls", Run: run}
 	job.MarkLists(ls)
 	ls.Flags().StringP("output", "o", "table", "table or json")
+	app.MarkExplain(stop, app.ExplainShows)
+	app.MarkExplain(ls, app.ExplainShows)
 	aws.AddCommand(stop, ls)
 	root.AddCommand(aws)
 	return root, stop, ls
@@ -66,6 +69,33 @@ func TestContractRules(t *testing.T) {
 			name:   "a list command with no -o",
 			damage: func(_, _, ls *cobra.Command) { ls.ResetFlags() },
 			want:   "lists-take-output: ck aws ls: ",
+		},
+		{
+			name: "a pick flag with no lookup",
+			damage: func(_, stop, _ *cobra.Command) {
+				stop.Flags().String("rds", "", "")
+				app.MarkPick(stop, "rds")
+			},
+			want: "pick-flags-have-a-lookup: ck aws stop: ",
+		},
+		{
+			name: "a pick flag that is no string",
+			damage: func(_, stop, _ *cobra.Command) {
+				stop.Flags().Int("rds", 0, "")
+				app.MarkPick(stop, "rds")
+				_ = stop.RegisterFlagCompletionFunc("rds", cobra.NoFileCompletions)
+			},
+			want: "pick-flags-have-a-lookup: ck aws stop: ",
+		},
+		{
+			name:   "a command with no explain mark",
+			damage: func(_, _, ls *cobra.Command) { delete(ls.Annotations, "ck/explain") },
+			want:   "commands-declare-explain: ck aws ls: ",
+		},
+		{
+			name:   "a writes command that runs under --explain",
+			damage: func(_, stop, _ *cobra.Command) { app.MarkExplain(stop, app.ExplainRuns) },
+			want:   "commands-declare-explain: ck aws stop: ",
 		},
 		{
 			name:   "a list command with --output but no -o",

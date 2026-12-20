@@ -69,10 +69,22 @@ func (g *GCloud) Configurations(ctx context.Context) ([]Configuration, error) {
 // Activate changes the active configuration of the machine, so it affects
 // every shell that does not set ActiveConfigVar.
 func (g *GCloud) Activate(ctx context.Context, name string) error {
-	if _, err := g.Runner.Output(ctx, run.Cmd{Name: "gcloud", Args: []string{"config", "configurations", "activate", name}}); err != nil {
+	if _, err := g.Runner.Output(ctx, ActivateCmd(name)); err != nil {
 		return fmt.Errorf("activate the configuration %q: %w", name, err)
 	}
 	return nil
+}
+
+// ActivateCmd is the command that makes the configuration name the active
+// one.
+func ActivateCmd(name string) run.Cmd {
+	return run.Cmd{Name: "gcloud", Args: []string{"config", "configurations", "activate", name}}
+}
+
+// LoginCmd is the command that logs in the configuration config. Login runs
+// it in the foreground.
+func LoginCmd(config string) run.Cmd {
+	return run.Cmd{Name: "gcloud", Args: []string{"auth", "login"}, Env: configEnv(config)}
 }
 
 // configEnv returns the variable that pins a call to one configuration. It
@@ -99,7 +111,8 @@ func (g *GCloud) CheckToken(ctx context.Context, config string) error {
 // browser and may ask for input. The prompts go to out. Callers pass stderr,
 // so the stdout of `ck` holds data only.
 func (g *GCloud) Login(ctx context.Context, config string, in io.Reader, out io.Writer) error {
-	login := run.Cmd{Name: "gcloud", Args: []string{"auth", "login"}, Env: configEnv(config), Foreground: true, Stdin: in, Stdout: out, Stderr: out}
+	login := LoginCmd(config)
+	login.Foreground, login.Stdin, login.Stdout, login.Stderr = true, in, out, out
 	if err := g.Runner.Run(ctx, login); err != nil {
 		return fmt.Errorf("gcloud auth login failed: %w", err)
 	}

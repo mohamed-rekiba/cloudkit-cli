@@ -190,8 +190,18 @@ Each failed row names the fix. After `host add` makes a sync entry, the `RemoteF
 
 A tunnel needs `GatewayPorts clientspecified`. By default `sshd` listens for a remote forward on the loopback of the instance only, and ignores the address in the `RemoteForward` line. The load balancer is another host, so it could not reach the port. The `RemoteForward` of a tunnel entry names `0.0.0.0`, and `clientspecified` lets `sshd` listen there. The security group of the instance then decides which hosts reach the port. The tunnel commands warn when a forward binds to the loopback only. See [ec2-tunnel.md](ec2-tunnel.md).
 
-## Reach a database with `port-forward`
+## Reach a database or a cache with `port-forward`
 
 `ck aws ec2 port-forward` needs no host entry and no key. It opens an SSM session on the instance, and `ssh` plays no part. With `--rds <name>`, `ck` looks up the RDS DB instance with that identifier, else the DB cluster, and forwards a local port to its endpoint through the instance. A cluster gives its writer endpoint. `--local` defaults to the port of the database.
 
-The instance must reach the database: the security group of the database must accept the instance. Your role needs `ssm:StartSession` for the document `AWS-StartPortForwardingSessionToRemoteHost` (with `--host` or `--rds`), or `AWS-StartPortForwardingSession` (without them). For `--rds` it also needs `rds:DescribeDBInstances` and `rds:DescribeDBClusters`. `--rds` excludes `--remote` and `--host`. [commands.md](commands.md) lists the flags.
+With `--cache <name>`, `ck` looks up an ElastiCache serverless cache with that name, then a replication group, then a cache cluster:
+
+| Kind | Endpoint |
+|---|---|
+| Serverless cache | Its endpoint. |
+| Replication group | The primary endpoint, or the configuration endpoint in cluster mode. |
+| Cache cluster | The configuration endpoint of Memcached, or the endpoint of the one Redis node. |
+
+A cache with encryption in transit needs TLS from the client, and its certificate names the endpoint, not `localhost`. Tell the client the name to check, or turn off the name check for this local forward. A replication group in cluster mode sends the client to the address of a node, which the forward does not reach: use a client that stays on the one endpoint, or forward to one node with `--host` and `--remote`.
+
+The instance must reach the database: the security group of the database must accept the instance. Your role needs `ssm:StartSession` for the document `AWS-StartPortForwardingSessionToRemoteHost` (with `--host` or `--rds`), or `AWS-StartPortForwardingSession` (without them). For `--rds` it also needs `rds:DescribeDBInstances` and `rds:DescribeDBClusters`. For `--cache` it needs `elasticache:DescribeServerlessCaches`, `elasticache:DescribeReplicationGroups`, and `elasticache:DescribeCacheClusters`. `--rds` and `--cache` exclude `--remote`, `--host`, and each other. [commands.md](commands.md) lists the flags.

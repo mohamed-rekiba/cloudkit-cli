@@ -39,7 +39,10 @@ folder and saves its SHA-256 in plugins.json. ck runs the program only while it
 has that sum. The plugins folder is $XDG_DATA_HOME/cloudkit/plugins, else
 ~/.local/share/cloudkit/plugins, or %LOCALAPPDATA%\cloudkit\plugins on Windows.`,
 	}
-	app.AddGroup(cmd, "Plugins", a.newPluginAddCmd(), a.newPluginLsCmd(), a.newPluginRmCmd())
+	// plugin ls reads the local folder of plugins only, so it runs.
+	ls := a.newPluginLsCmd()
+	app.MarkExplain(ls, app.ExplainRuns)
+	app.AddGroup(cmd, "Plugins", append(app.MarkExplainAll(app.ExplainShows, a.newPluginAddCmd(), a.newPluginRmCmd()), ls)...)
 	return app.Group(cmd)
 }
 
@@ -117,6 +120,9 @@ func (a *env) runPluginAdd(ctx context.Context, file string) error {
 		return "Read " + base + "  SHA-256 " + shortSum(sum), err
 	}); err != nil {
 		return err
+	}
+	if a.G.Explain {
+		return app.Explain(u, app.NoteStep("would copy %s to %s, save its SHA-256 %s in %s, and start it once to check it", base, a.tilde(store.Dir), shortSum(sum), plugin.IndexFile))
 	}
 	u.Warn("A plugin runs as a program with your rights. Add only a plugin that you trust.")
 	if err := u.Confirm(ctx, fmt.Sprintf("Add %s with the SHA-256 %s?", base, shortSum(sum)), a.G.Yes); err != nil {
@@ -297,6 +303,9 @@ func (a *env) runPluginRm(ctx context.Context, ref string) error {
 	e, _, err := store.Get(ctx, name)
 	if err != nil {
 		return err
+	}
+	if a.G.Explain {
+		return app.Explain(u, app.NoteStep("would delete the program %s and the SHA-256 of %s in %s", e.File, name, plugin.IndexFile))
 	}
 	if err := u.Confirm(ctx, fmt.Sprintf("Remove the plugin %s and its program %s?", name, e.File), a.G.Yes); err != nil {
 		return err

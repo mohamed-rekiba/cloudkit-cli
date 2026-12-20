@@ -42,9 +42,8 @@ func edit(path string, change func(string) (string, error)) error {
 
 // Apply writes the shell file, then the block in the target. It edits a link
 // only through ThroughLink. Then it writes a temp file in the folder of the
-// real file and renames it over the real file, so the link stays a link. With
-// removeLegacy, it removes the Legacy lines.
-func (p Plan) Apply(ctx context.Context, content string, removeLegacy bool) error {
+// real file and renames it over the real file, so the link stays a link.
+func (p Plan) Apply(ctx context.Context, content string) error {
 	// Check the target first, so a bad file stops the run before any write.
 	if err := ctx.Err(); err != nil {
 		return err
@@ -76,31 +75,10 @@ func (p Plan) Apply(ctx context.Context, content string, removeLegacy bool) erro
 			return err
 		}
 	}
-	err := edit(p.writePath(), func(t string) (string, error) {
-		if removeLegacy {
-			t = dropLegacy(t)
-		}
-		if p.Loaded {
-			return t, nil
-		}
-		return setBlock(t, p.Block)
-	})
-	if err != nil {
-		return err
+	if p.Loaded {
+		return nil
 	}
-	if removeLegacy {
-		done := map[string]bool{p.Target: true}
-		for _, l := range p.Legacy {
-			if l.Symlink || done[l.Path] {
-				continue
-			}
-			done[l.Path] = true
-			if err := edit(l.Path, func(t string) (string, error) { return dropLegacy(t), nil }); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return edit(p.writePath(), func(t string) (string, error) { return setBlock(t, p.Block) })
 }
 
 // stripBlock removes the block from a file. It removes the file too when it
@@ -132,8 +110,6 @@ type InstallOptions struct {
 	RC string
 	// Aliases adds the short names.
 	Aliases bool
-	// RemoveLegacy removes the lines that load `ck` with `ck shell-init`.
-	RemoveLegacy bool
 	// ThroughLink lets Install edit the real file when the target is a link
 	// that `ck` may edit. The caller asks the user first.
 	ThroughLink bool
@@ -156,7 +132,7 @@ func Install(ctx context.Context, env Env, shell string, o InstallOptions) (Plan
 		return Plan{}, err
 	}
 	p.ThroughLink = o.ThroughLink
-	return p, p.Apply(ctx, content, o.RemoveLegacy)
+	return p, p.Apply(ctx, content)
 }
 
 // Content builds the text of the shell file from the options of Install.

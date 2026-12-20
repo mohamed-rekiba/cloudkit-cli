@@ -50,6 +50,9 @@ func (a *env) awsWhoami(ctx context.Context, f *awsFlags) error {
 	u := a.UI()
 	a.open(u, "whoami")
 	profile := app.FirstOf(aws.ProfileOf(f.profile, a.Getenv), "default")
+	if a.G.Explain {
+		return app.Explain(u, app.NoteStep("would check the credentials of profile %s with sts GetCallerIdentity", profile))
+	}
 	var who aws.Who
 	err := u.Wait(ctx, "Checking the credentials", func(ctx context.Context, p *ui.Progress) error {
 		var err error
@@ -128,7 +131,7 @@ says so (see "ck shell install").`,
 			vars := []shellinit.Var{{Name: "AWS_REGION", Value: name}, {Name: "AWS_DEFAULT_REGION", Value: name}}
 			u := a.ScreenUI(export)
 			a.open(u, "region", name)
-			if err := a.Sessions.Finish(cmd.Context(), u, export, sess, vars); err != nil {
+			if err := a.Sessions.Finish(cmd.Context(), u, export, sess, vars); err != nil || a.G.Explain {
 				return err
 			}
 			// Without the prompt hook the shell stays as it was, and Finish already

@@ -35,9 +35,6 @@ type Plan struct {
 	Block string
 	// Present is true when the target already holds the block.
 	Present bool
-	// OldBlock is true when the target holds a block with the markers of an
-	// older version. Apply replaces it with Block.
-	OldBlock bool
 	// Loaded is true when a line in the target loads the shell file with no
 	// markers around it, for example a line that the user wrote. Apply adds
 	// nothing to the target then.
@@ -63,8 +60,6 @@ type Plan struct {
 	// Move lists the other files that hold a block. Apply removes the block
 	// there, so only one file loads the shell file.
 	Move []string
-	// Legacy lists the old lines that load `ck` with `ck shell-init`.
-	Legacy []Legacy
 }
 
 // Summary describes the plan in text, for --print and for the question.
@@ -83,8 +78,6 @@ func (p Plan) Summary() string {
 		fmt.Fprintf(&b, "%s is a link to %s. ck asks before it adds the block there:\n", filepath.Base(p.Link), p.LinkDest())
 	case p.Symlink:
 		fmt.Fprintf(&b, "ck does not edit it: %s. Add this to the source of your dotfiles:\n", p.NoEdit)
-	case p.OldBlock:
-		b.WriteString("The old ck block becomes this block:\n")
 	case p.Present:
 		b.WriteString("The block is there. ck writes it again:\n")
 	default:
@@ -94,32 +87,12 @@ func (p Plan) Summary() string {
 	return p.summaryTail(&b)
 }
 
-// summaryTail adds the lines for the blocks to move and the old lines. An
-// old line in a link is for the user to remove, because `ck` does not edit
-// through a link without a yes.
+// summaryTail adds the lines for the blocks to move.
 func (p Plan) summaryTail(b *strings.Builder) string {
 	for _, m := range p.Move {
 		fmt.Fprintf(b, "Remove the block from: %s\n", m)
 	}
-	for _, l := range p.Legacy {
-		if l.Symlink {
-			fmt.Fprintf(b, "Old line in %s (a symlink, so remove it by hand): %s\n", l.Path, l.Text)
-			continue
-		}
-		fmt.Fprintf(b, "Old line in %s (line %d, ck removes it with a yes): %s\n", l.Path, l.Line, l.Text)
-	}
 	return b.String()
-}
-
-// HasLegacy reports whether `ck` can remove an old line. A line in a link is
-// not one that it can remove.
-func (p Plan) HasLegacy() bool {
-	for _, l := range p.Legacy {
-		if !l.Symlink {
-			return true
-		}
-	}
-	return false
 }
 
 // LinkDest is what the link points to: the real file, or for a link to a

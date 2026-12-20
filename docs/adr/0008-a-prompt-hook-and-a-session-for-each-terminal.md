@@ -15,7 +15,7 @@ A session command changes the variables of the shell through a prompt hook, and 
 - The hook runs before each prompt. With no pending file, it does one file test and starts no program. With a file, it loads the file, removes it, and draws the prompt prefix. It copies the pattern of direnv: `add-zsh-hook precmd` in zsh, `PROMPT_COMMAND` in bash, and a wrap of the `prompt` function in PowerShell.
 - Without `CK_SHELL_PID`, `ck` takes the session from the variables of the cloud, such as `AWS_PROFILE`. A session command then writes nothing, says that the shell is unchanged, and gives the hint `ck shell install`.
 - The hidden flag `--export` prints the shell code on stdout and writes no file, for scripts.
-- `ck doctor` has a `hook` row. It is ok when `CK_SHELL_PID` is set, and warns when `CK_SHELL` is set without it, which means an older shell file.
+- `ck doctor` has a `hook` row. It is ok when `CK_SHELL_PID` is set, and warns when `CK_SHELL` is set without it.
 
 ## Why
 

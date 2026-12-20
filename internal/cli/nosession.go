@@ -19,7 +19,7 @@ type guarded struct {
 func guard(f *app.Factory, c Cloud) Cloud { return guarded{Cloud: c, f: f} }
 
 // Command returns the command of the cloud, with the session check in front of
-// each command that calls the cloud.
+// each command that calls the cloud. Under --explain the check is skipped.
 func (g guarded) Command() *cobra.Command {
 	cmd := g.Cloud.Command()
 	p := g.PassThrough()
@@ -27,6 +27,10 @@ func (g guarded) Command() *cobra.Command {
 	walk = func(c *cobra.Command) {
 		if inner := c.RunE; inner != nil && callsCloud(c) {
 			c.RunE = func(cmd *cobra.Command, args []string) error {
+				// Explain only prints the command, so it needs no session.
+				if g.f.G.Explain {
+					return inner(cmd, args)
+				}
 				if err := g.f.PassThrough.RequireSession(cmd.Context(), p); err != nil {
 					return err
 				}

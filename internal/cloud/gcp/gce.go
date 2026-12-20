@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
 )
 
 // Instance is one row of `ck gcp gce ls`, and the JSON of `-o json`.
@@ -93,6 +95,21 @@ type InstanceFilter struct {
 	Labels map[string]string // Each pair must be on the instance, with the same value.
 }
 
+// listArgs are the words of the list call, before --format and --project.
+func listArgs(zone string) []string {
+	args := []string{"compute", "instances", "list"}
+	if zone != "" {
+		args = append(args, "--zones", zone)
+	}
+	return args
+}
+
+// ListCmd is the call that ListInstances makes for zone. ListInstances keeps
+// the state and the name filters on this side.
+func (g *GCloud) ListCmd(zone string) run.Cmd {
+	return g.cmd(append(listArgs(zone), "--format=json")...)
+}
+
 // ListInstances returns the instances that match f. It checks the state and
 // the regular expression before the call, so a bad flag fails with no gcloud
 // call. The result has a fixed order, by name and then by zone.
@@ -111,12 +128,8 @@ func (g *GCloud) ListInstances(ctx context.Context, f InstanceFilter) ([]Instanc
 			return nil, fmt.Errorf("--name %q is not a regular expression: %w", f.Name, err)
 		}
 	}
-	args := []string{"compute", "instances", "list"}
-	if f.Zone != "" {
-		args = append(args, "--zones", f.Zone)
-	}
 	var raw []rawInstance
-	if err := g.readJSON(ctx, &raw, args...); err != nil {
+	if err := g.readJSON(ctx, &raw, listArgs(f.Zone)...); err != nil {
 		return nil, err
 	}
 	var out []Instance

@@ -26,7 +26,7 @@ the current shell after a session command, and the shell file adds the
 completion. The shell has no function named ck, so "which ck" shows the
 binary.`,
 	})
-	cmd.AddCommand(newShellInstallCmd(a), newShellUninstallCmd(a))
+	cmd.AddCommand(app.MarkExplainAll(app.ExplainShows, newShellInstallCmd(a), newShellUninstallCmd(a))...)
 	return cmd
 }
 
@@ -59,13 +59,11 @@ folder.
 The line sits between the markers "# >>> Cloud Kit >>>" and "# <<< Cloud
 Kit <<<". It is added once: when a line in a startup file of your shell
 loads the shell file already, with or without the markers, ck adds
-nothing and says where the line is. An old "# >>> ck >>>" block becomes
-the new block. When the target is a link, ck follows it to the real file
+nothing and says where the line is. When the target is a link, ck follows it to the real file
 and asks to add the line there, with no as the answer by default. It
 asks only for a regular file that you can write and that a tool such as
 Nix does not build. --yes answers yes. With no, or with no terminal, ck
-leaves the link alone and prints the block to add to your dotfiles. An old line
-with "ck shell-init" is removed when you say yes.`,
+leaves the link alone and prints the block to add to your dotfiles.`,
 		Args:      cobra.MaximumNArgs(1),
 		ValidArgs: shellNames,
 		Example: `  ck shell install
@@ -92,8 +90,8 @@ func newShellUninstallCmd(a *env) *cobra.Command {
 		Use:   "uninstall [shell]",
 		Short: "Remove the line and the shell file",
 		Long: `Remove the line that loads the shell file from your startup files, and
-delete the shell file. The command removes the block with its markers, an
-old "# >>> ck >>>" block, and a line with no markers. The command asks
+delete the shell file. The command removes the block with its markers and
+a line with no markers. The command asks
 first. --yes skips the question. For a link, it asks to edit the real
 file, and --yes answers that question too.`,
 		Example: `  ck shell uninstall
@@ -171,9 +169,9 @@ func (a *env) completion(shell string) (string, error) {
 	return b.String(), err
 }
 
-func (a *env) installOptions(rc string, aliases, removeLegacy bool) shellinit.InstallOptions {
+func (a *env) installOptions(rc string, aliases bool) shellinit.InstallOptions {
 	return shellinit.InstallOptions{
-		RC: rc, Aliases: aliases, RemoveLegacy: removeLegacy,
+		RC: rc, Aliases: aliases,
 		Version: a.deps.Build.Version, Completion: a.completion,
 	}
 }
@@ -188,7 +186,8 @@ func (a *env) shellInstall(ctx context.Context, args []string, rc string, aliase
 	if err != nil {
 		return err
 	}
-	if printOnly {
+	// --explain is --print: the plan is what install would do.
+	if printOnly || a.G.Explain {
 		_, err := fmt.Fprint(a.Deps.Stdout, plan.Summary())
 		return err
 	}
@@ -205,17 +204,14 @@ func (a *env) shellInstall(ctx context.Context, args []string, rc string, aliase
 	}
 	if canAsk {
 		question := "Write the shell file and the line?"
-		switch {
-		case plan.Symlink || plan.Loaded:
+		if plan.Symlink || plan.Loaded {
 			question = "Write the shell file?"
-		case plan.HasLegacy():
-			question = "Write the shell file and the line, and remove the old shell-init line?"
 		}
 		if err := a.confirm(ctx, u, question); err != nil {
 			return err
 		}
 	}
-	o := a.installOptions(rc, aliases, plan.HasLegacy())
+	o := a.installOptions(rc, aliases)
 	o.ThroughLink = a.askThroughLink(ctx, u, plan.Link, plan.LinkDest(), plan.Symlink && plan.Editable && plan.Changes, "Add the ck line there?")
 	if err := a.applyShellInstall(ctx, u, plan, shell, o); err != nil {
 		return err
@@ -297,8 +293,6 @@ func (a *env) showPlan(u *ui.UI, plan shellinit.Plan) {
 		row("ask", "to add the line to "+a.tilde(plan.Real)+", behind the link "+a.tilde(plan.Link))
 	case plan.Symlink:
 		row("skip", a.tilde(plan.Target)+": "+plan.NoEdit)
-	case plan.OldBlock:
-		row("change", "the old ck block in "+a.tilde(plan.Target)+" to the Cloud Kit block")
 	case plan.Present:
 		row("write", "the block in "+a.tilde(plan.Target)+" again")
 	default:
@@ -306,13 +300,6 @@ func (a *env) showPlan(u *ui.UI, plan shellinit.Plan) {
 	}
 	for _, m := range plan.Move {
 		row("remove", "the block from "+a.tilde(m))
-	}
-	for _, l := range plan.Legacy {
-		if l.Symlink {
-			row("keep", "the old shell-init line in "+a.tilde(l.Path)+" (a link: remove it by hand)")
-			continue
-		}
-		row("remove", "the old shell-init line in "+a.tilde(l.Path))
 	}
 }
 
@@ -336,13 +323,8 @@ func (a *env) applyShellInstall(ctx context.Context, u *ui.UI, plan shellinit.Pl
 			why = "you did not say yes to the edit of " + a.tilde(plan.Real)
 		}
 		u.Warn("%s is a link, and ck left it alone: %s. Add this to the source of your dotfiles:", a.tilde(plan.Link), why)
-	case plan.OldBlock:
-		say(u, "Changed the old ck block in %s to the Cloud Kit block", a.tilde(plan.Target))
 	default:
 		say(u, "Added the line to %s", a.tilde(plan.Target))
-	}
-	if o.RemoveLegacy {
-		say(u, "Removed the old shell-init line.")
 	}
 	return nil
 }
@@ -378,6 +360,9 @@ func (a *env) shellUninstall(ctx context.Context, args []string, rc string) erro
 		return nil
 	}
 	a.showRemoval(u, r)
+	if a.G.Explain {
+		return app.Explain(u)
+	}
 	if err := a.confirm(ctx, u, "Remove ck from your shell?"); err != nil {
 		return err
 	}

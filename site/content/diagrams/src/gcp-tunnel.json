@@ -1,0 +1,22 @@
+{
+ "title": "A reverse tunnel from a GCE instance to your machine over IAP",
+ "desc": "A caller reaches a port on the GCE instance. The ssh program on your machine holds a reverse forward open through IAP, and the forward ends at your app on localhost. ck starts ssh again when the link drops.",
+ "heading": "A reverse tunnel over IAP",
+ "names": {"you": "Your machine", "server": "Google Cloud"},
+ "nodes": [
+  {"id": "caller", "text": "Caller\nOn the instance or another host", "col": 0, "row": 0, "shape": "user", "kind": "neutral"},
+  {"id": "vm", "text": "GCE instance\nsshd listens on 8080", "col": 1, "row": 0, "shape": "virtual-machine", "kind": "server"},
+  {"id": "iap", "text": "IAP\nCarries the SSH link", "col": 2, "row": 0, "shape": "shield", "kind": "server"},
+  {"id": "ssh", "text": "ssh -N\nKept up by ck", "col": 2, "row": 1, "shape": "process", "kind": "you"},
+  {"id": "app", "text": "Your app\nlocalhost:8080", "col": 1, "row": 1, "shape": "laptop", "kind": "you"}
+ ],
+ "edges": [
+  {"from": "caller", "to": "vm", "label": "1 port 8080"},
+  {"from": "vm", "to": "iap", "label": "2 reverse forward"},
+  {"from": "iap", "to": "ssh", "label": "3 your ssh link"},
+  {"from": "ssh", "to": "app", "label": "4 to your app"}
+ ],
+ "groups": [
+  {"label": "Google Cloud", "nodes": ["vm", "iap"], "kind": "server"}
+ ]
+}

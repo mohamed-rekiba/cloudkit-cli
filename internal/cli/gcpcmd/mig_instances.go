@@ -37,6 +37,9 @@ func newMIGInstancesCmd(a *env, f *gcpFlags, m *migFlags) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				if a.G.Explain {
+					return app.Explain(u, app.CmdStep(a.gcloud(f).GroupInstancesCmd(grp)))
+				}
 				list, err := app.WaitCall(cmd.Context(), a.Factory, u, "Finding the instances of "+grp.Name, func(ctx context.Context, p *ui.Progress) ([]gcp.GroupInstance, error) {
 					list, err := a.gcloud(f).GroupInstances(ctx, grp)
 					if err == nil && len(list) > 0 {

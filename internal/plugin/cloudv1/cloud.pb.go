@@ -3653,6 +3653,322 @@ func (x *HostNameProblemResponse) GetProblem() string {
 	return ""
 }
 
+// Step is one thing that a job would do: a native command, or a note for a job
+// that starts no tool.
+type Step struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tool          string                 `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
+	Args          []string               `protobuf:"bytes,2,rep,name=args,proto3" json:"args,omitempty"`
+	Note          string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Step) Reset() {
+	*x = Step{}
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Step) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Step) ProtoMessage() {}
+
+func (x *Step) ProtoReflect() protoreflect.Message {
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Step.ProtoReflect.Descriptor instead.
+func (*Step) Descriptor() ([]byte, []int) {
+	return file_ck_cloud_v1_cloud_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *Step) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *Step) GetArgs() []string {
+	if x != nil {
+		return x.Args
+	}
+	return nil
+}
+
+func (x *Step) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+type ExplainPowerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Instance      *Instance              `protobuf:"bytes,1,opt,name=instance,proto3" json:"instance,omitempty"`
+	Action        string                 `protobuf:"bytes,2,opt,name=action,proto3" json:"action,omitempty"`
+	Wait          bool                   `protobuf:"varint,3,opt,name=wait,proto3" json:"wait,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainPowerRequest) Reset() {
+	*x = ExplainPowerRequest{}
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainPowerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainPowerRequest) ProtoMessage() {}
+
+func (x *ExplainPowerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainPowerRequest.ProtoReflect.Descriptor instead.
+func (*ExplainPowerRequest) Descriptor() ([]byte, []int) {
+	return file_ck_cloud_v1_cloud_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *ExplainPowerRequest) GetInstance() *Instance {
+	if x != nil {
+		return x.Instance
+	}
+	return nil
+}
+
+func (x *ExplainPowerRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ExplainPowerRequest) GetWait() bool {
+	if x != nil {
+		return x.Wait
+	}
+	return false
+}
+
+type ExplainListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Opts          *Values                `protobuf:"bytes,2,opt,name=opts,proto3" json:"opts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainListRequest) Reset() {
+	*x = ExplainListRequest{}
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainListRequest) ProtoMessage() {}
+
+func (x *ExplainListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainListRequest.ProtoReflect.Descriptor instead.
+func (*ExplainListRequest) Descriptor() ([]byte, []int) {
+	return file_ck_cloud_v1_cloud_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *ExplainListRequest) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ExplainListRequest) GetOpts() *Values {
+	if x != nil {
+		return x.Opts
+	}
+	return nil
+}
+
+type ExplainResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Steps         []*Step                `protobuf:"bytes,1,rep,name=steps,proto3" json:"steps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainResponse) Reset() {
+	*x = ExplainResponse{}
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainResponse) ProtoMessage() {}
+
+func (x *ExplainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainResponse.ProtoReflect.Descriptor instead.
+func (*ExplainResponse) Descriptor() ([]byte, []int) {
+	return file_ck_cloud_v1_cloud_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *ExplainResponse) GetSteps() []*Step {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+type ExplainFindRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           string                 `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainFindRequest) Reset() {
+	*x = ExplainFindRequest{}
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainFindRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainFindRequest) ProtoMessage() {}
+
+func (x *ExplainFindRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainFindRequest.ProtoReflect.Descriptor instead.
+func (*ExplainFindRequest) Descriptor() ([]byte, []int) {
+	return file_ck_cloud_v1_cloud_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *ExplainFindRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+// ExplainFindResponse says whether the ref alone fills in the command. Then
+// instance holds what the command needs, and ck makes no lookup.
+type ExplainFindResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enough        bool                   `protobuf:"varint,1,opt,name=enough,proto3" json:"enough,omitempty"`
+	Instance      *Instance              `protobuf:"bytes,2,opt,name=instance,proto3" json:"instance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainFindResponse) Reset() {
+	*x = ExplainFindResponse{}
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainFindResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainFindResponse) ProtoMessage() {}
+
+func (x *ExplainFindResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ck_cloud_v1_cloud_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainFindResponse.ProtoReflect.Descriptor instead.
+func (*ExplainFindResponse) Descriptor() ([]byte, []int) {
+	return file_ck_cloud_v1_cloud_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *ExplainFindResponse) GetEnough() bool {
+	if x != nil {
+		return x.Enough
+	}
+	return false
+}
+
+func (x *ExplainFindResponse) GetInstance() *Instance {
+	if x != nil {
+		return x.Instance
+	}
+	return nil
+}
+
 var File_ck_cloud_v1_cloud_proto protoreflect.FileDescriptor
 
 const file_ck_cloud_v1_cloud_proto_rawDesc = "" +
@@ -3889,7 +4205,25 @@ const file_ck_cloud_v1_cloud_proto_rawDesc = "" +
 	"\x16HostNameProblemRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"3\n" +
 	"\x17HostNameProblemResponse\x12\x18\n" +
-	"\aproblem\x18\x01 \x01(\tR\aproblem2\xb1\x0e\n" +
+	"\aproblem\x18\x01 \x01(\tR\aproblem\"B\n" +
+	"\x04Step\x12\x12\n" +
+	"\x04tool\x18\x01 \x01(\tR\x04tool\x12\x12\n" +
+	"\x04args\x18\x02 \x03(\tR\x04args\x12\x12\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\"t\n" +
+	"\x13ExplainPowerRequest\x121\n" +
+	"\binstance\x18\x01 \x01(\v2\x15.ck.cloud.v1.InstanceR\binstance\x12\x16\n" +
+	"\x06action\x18\x02 \x01(\tR\x06action\x12\x12\n" +
+	"\x04wait\x18\x03 \x01(\bR\x04wait\"S\n" +
+	"\x12ExplainListRequest\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12'\n" +
+	"\x04opts\x18\x02 \x01(\v2\x13.ck.cloud.v1.ValuesR\x04opts\":\n" +
+	"\x0fExplainResponse\x12'\n" +
+	"\x05steps\x18\x01 \x03(\v2\x11.ck.cloud.v1.StepR\x05steps\"&\n" +
+	"\x12ExplainFindRequest\x12\x10\n" +
+	"\x03ref\x18\x01 \x01(\tR\x03ref\"`\n" +
+	"\x13ExplainFindResponse\x12\x16\n" +
+	"\x06enough\x18\x01 \x01(\bR\x06enough\x121\n" +
+	"\binstance\x18\x02 \x01(\v2\x15.ck.cloud.v1.InstanceR\binstance2\xa1\x10\n" +
 	"\x05Cloud\x12G\n" +
 	"\bDescribe\x12\x1c.ck.cloud.v1.DescribeRequest\x1a\x1d.ck.cloud.v1.DescribeResponse\x12;\n" +
 	"\x04List\x12\x18.ck.cloud.v1.ListRequest\x1a\x19.ck.cloud.v1.ListResponse\x12;\n" +
@@ -3916,7 +4250,10 @@ const file_ck_cloud_v1_cloud_proto_rawDesc = "" +
 	"\x05Proxy\x12\x19.ck.cloud.v1.ProxyRequest\x1a\x1a.ck.cloud.v1.ProxyResponse\x12M\n" +
 	"\n" +
 	"CheckProxy\x12\x1e.ck.cloud.v1.CheckProxyRequest\x1a\x1f.ck.cloud.v1.CheckProxyResponse\x12\\\n" +
-	"\x0fHostNameProblem\x12#.ck.cloud.v1.HostNameProblemRequest\x1a$.ck.cloud.v1.HostNameProblemResponseBHZFgithub.com/mohamed-rekiba/cloudkit-cli/internal/plugin/cloudv1;cloudv1b\x06proto3"
+	"\x0fHostNameProblem\x12#.ck.cloud.v1.HostNameProblemRequest\x1a$.ck.cloud.v1.HostNameProblemResponse\x12N\n" +
+	"\fExplainPower\x12 .ck.cloud.v1.ExplainPowerRequest\x1a\x1c.ck.cloud.v1.ExplainResponse\x12L\n" +
+	"\vExplainList\x12\x1f.ck.cloud.v1.ExplainListRequest\x1a\x1c.ck.cloud.v1.ExplainResponse\x12P\n" +
+	"\vExplainFind\x12\x1f.ck.cloud.v1.ExplainFindRequest\x1a .ck.cloud.v1.ExplainFindResponseBHZFgithub.com/mohamed-rekiba/cloudkit-cli/internal/plugin/cloudv1;cloudv1b\x06proto3"
 
 var (
 	file_ck_cloud_v1_cloud_proto_rawDescOnce sync.Once
@@ -3930,7 +4267,7 @@ func file_ck_cloud_v1_cloud_proto_rawDescGZIP() []byte {
 	return file_ck_cloud_v1_cloud_proto_rawDescData
 }
 
-var file_ck_cloud_v1_cloud_proto_msgTypes = make([]protoimpl.MessageInfo, 70)
+var file_ck_cloud_v1_cloud_proto_msgTypes = make([]protoimpl.MessageInfo, 76)
 var file_ck_cloud_v1_cloud_proto_goTypes = []any{
 	(*Instance)(nil),                 // 0: ck.cloud.v1.Instance
 	(*StringList)(nil),               // 1: ck.cloud.v1.StringList
@@ -3999,17 +4336,23 @@ var file_ck_cloud_v1_cloud_proto_goTypes = []any{
 	(*CheckProxyResponse)(nil),       // 64: ck.cloud.v1.CheckProxyResponse
 	(*HostNameProblemRequest)(nil),   // 65: ck.cloud.v1.HostNameProblemRequest
 	(*HostNameProblemResponse)(nil),  // 66: ck.cloud.v1.HostNameProblemResponse
-	nil,                              // 67: ck.cloud.v1.Instance.LabelsEntry
-	nil,                              // 68: ck.cloud.v1.Values.FlagsEntry
-	nil,                              // 69: ck.cloud.v1.Info.TextEntry
-	(*timestamppb.Timestamp)(nil),    // 70: google.protobuf.Timestamp
+	(*Step)(nil),                     // 67: ck.cloud.v1.Step
+	(*ExplainPowerRequest)(nil),      // 68: ck.cloud.v1.ExplainPowerRequest
+	(*ExplainListRequest)(nil),       // 69: ck.cloud.v1.ExplainListRequest
+	(*ExplainResponse)(nil),          // 70: ck.cloud.v1.ExplainResponse
+	(*ExplainFindRequest)(nil),       // 71: ck.cloud.v1.ExplainFindRequest
+	(*ExplainFindResponse)(nil),      // 72: ck.cloud.v1.ExplainFindResponse
+	nil,                              // 73: ck.cloud.v1.Instance.LabelsEntry
+	nil,                              // 74: ck.cloud.v1.Values.FlagsEntry
+	nil,                              // 75: ck.cloud.v1.Info.TextEntry
+	(*timestamppb.Timestamp)(nil),    // 76: google.protobuf.Timestamp
 }
 var file_ck_cloud_v1_cloud_proto_depIdxs = []int32{
-	70, // 0: ck.cloud.v1.Instance.created:type_name -> google.protobuf.Timestamp
-	67, // 1: ck.cloud.v1.Instance.labels:type_name -> ck.cloud.v1.Instance.LabelsEntry
-	68, // 2: ck.cloud.v1.Values.flags:type_name -> ck.cloud.v1.Values.FlagsEntry
+	76, // 0: ck.cloud.v1.Instance.created:type_name -> google.protobuf.Timestamp
+	73, // 1: ck.cloud.v1.Instance.labels:type_name -> ck.cloud.v1.Instance.LabelsEntry
+	74, // 2: ck.cloud.v1.Values.flags:type_name -> ck.cloud.v1.Values.FlagsEntry
 	4,  // 3: ck.cloud.v1.Info.tools:type_name -> ck.cloud.v1.Tool
-	69, // 4: ck.cloud.v1.Info.text:type_name -> ck.cloud.v1.Info.TextEntry
+	75, // 4: ck.cloud.v1.Info.text:type_name -> ck.cloud.v1.Info.TextEntry
 	2,  // 5: ck.cloud.v1.Forward.opts:type_name -> ck.cloud.v1.Values
 	10, // 6: ck.cloud.v1.Host.remote_forwards:type_name -> ck.cloud.v1.RemoteForward
 	11, // 7: ck.cloud.v1.Change.fields:type_name -> ck.cloud.v1.ChangeField
@@ -4041,63 +4384,73 @@ var file_ck_cloud_v1_cloud_proto_depIdxs = []int32{
 	0,  // 33: ck.cloud.v1.PrepareRequest.instance:type_name -> ck.cloud.v1.Instance
 	16, // 34: ck.cloud.v1.PrepareRequest.params:type_name -> ck.cloud.v1.PrepareParams
 	7,  // 35: ck.cloud.v1.ProxyResponse.command:type_name -> ck.cloud.v1.Command
-	1,  // 36: ck.cloud.v1.Values.FlagsEntry.value:type_name -> ck.cloud.v1.StringList
-	5,  // 37: ck.cloud.v1.Info.TextEntry.value:type_name -> ck.cloud.v1.Text
-	17, // 38: ck.cloud.v1.Cloud.Describe:input_type -> ck.cloud.v1.DescribeRequest
-	19, // 39: ck.cloud.v1.Cloud.List:input_type -> ck.cloud.v1.ListRequest
-	21, // 40: ck.cloud.v1.Cloud.Find:input_type -> ck.cloud.v1.FindRequest
-	23, // 41: ck.cloud.v1.Cloud.Place:input_type -> ck.cloud.v1.PlaceRequest
-	25, // 42: ck.cloud.v1.Cloud.Power:input_type -> ck.cloud.v1.PowerRequest
-	27, // 43: ck.cloud.v1.Cloud.Waits:input_type -> ck.cloud.v1.WaitsRequest
-	29, // 44: ck.cloud.v1.Cloud.Shell:input_type -> ck.cloud.v1.ShellRequest
-	31, // 45: ck.cloud.v1.Cloud.Destination:input_type -> ck.cloud.v1.DestinationRequest
-	33, // 46: ck.cloud.v1.Cloud.ForwardCommand:input_type -> ck.cloud.v1.ForwardCommandRequest
-	35, // 47: ck.cloud.v1.Cloud.Login:input_type -> ck.cloud.v1.LoginRequest
-	37, // 48: ck.cloud.v1.Cloud.CheckHost:input_type -> ck.cloud.v1.CheckHostRequest
-	39, // 49: ck.cloud.v1.Cloud.CheckCredentials:input_type -> ck.cloud.v1.CheckCredentialsRequest
-	41, // 50: ck.cloud.v1.Cloud.LookupIP:input_type -> ck.cloud.v1.LookupIPRequest
-	43, // 51: ck.cloud.v1.Cloud.Addresses:input_type -> ck.cloud.v1.AddressesRequest
-	45, // 52: ck.cloud.v1.Cloud.PushKey:input_type -> ck.cloud.v1.PushKeyRequest
-	47, // 53: ck.cloud.v1.Cloud.KeyFile:input_type -> ck.cloud.v1.KeyFileRequest
-	49, // 54: ck.cloud.v1.Cloud.DefaultHost:input_type -> ck.cloud.v1.DefaultHostRequest
-	51, // 55: ck.cloud.v1.Cloud.DefaultUser:input_type -> ck.cloud.v1.DefaultUserRequest
-	53, // 56: ck.cloud.v1.Cloud.HostPlan:input_type -> ck.cloud.v1.HostPlanRequest
-	55, // 57: ck.cloud.v1.Cloud.Script:input_type -> ck.cloud.v1.ScriptRequest
-	57, // 58: ck.cloud.v1.Cloud.Prepare:input_type -> ck.cloud.v1.PrepareRequest
-	59, // 59: ck.cloud.v1.Cloud.RunSetup:input_type -> ck.cloud.v1.RunSetupRequest
-	61, // 60: ck.cloud.v1.Cloud.Proxy:input_type -> ck.cloud.v1.ProxyRequest
-	63, // 61: ck.cloud.v1.Cloud.CheckProxy:input_type -> ck.cloud.v1.CheckProxyRequest
-	65, // 62: ck.cloud.v1.Cloud.HostNameProblem:input_type -> ck.cloud.v1.HostNameProblemRequest
-	18, // 63: ck.cloud.v1.Cloud.Describe:output_type -> ck.cloud.v1.DescribeResponse
-	20, // 64: ck.cloud.v1.Cloud.List:output_type -> ck.cloud.v1.ListResponse
-	22, // 65: ck.cloud.v1.Cloud.Find:output_type -> ck.cloud.v1.FindResponse
-	24, // 66: ck.cloud.v1.Cloud.Place:output_type -> ck.cloud.v1.PlaceResponse
-	26, // 67: ck.cloud.v1.Cloud.Power:output_type -> ck.cloud.v1.PowerResponse
-	28, // 68: ck.cloud.v1.Cloud.Waits:output_type -> ck.cloud.v1.WaitsResponse
-	30, // 69: ck.cloud.v1.Cloud.Shell:output_type -> ck.cloud.v1.ShellResponse
-	32, // 70: ck.cloud.v1.Cloud.Destination:output_type -> ck.cloud.v1.DestinationResponse
-	34, // 71: ck.cloud.v1.Cloud.ForwardCommand:output_type -> ck.cloud.v1.ForwardCommandResponse
-	36, // 72: ck.cloud.v1.Cloud.Login:output_type -> ck.cloud.v1.LoginResponse
-	38, // 73: ck.cloud.v1.Cloud.CheckHost:output_type -> ck.cloud.v1.CheckHostResponse
-	40, // 74: ck.cloud.v1.Cloud.CheckCredentials:output_type -> ck.cloud.v1.CheckCredentialsResponse
-	42, // 75: ck.cloud.v1.Cloud.LookupIP:output_type -> ck.cloud.v1.LookupIPResponse
-	44, // 76: ck.cloud.v1.Cloud.Addresses:output_type -> ck.cloud.v1.AddressesResponse
-	46, // 77: ck.cloud.v1.Cloud.PushKey:output_type -> ck.cloud.v1.PushKeyResponse
-	48, // 78: ck.cloud.v1.Cloud.KeyFile:output_type -> ck.cloud.v1.KeyFileResponse
-	50, // 79: ck.cloud.v1.Cloud.DefaultHost:output_type -> ck.cloud.v1.DefaultHostResponse
-	52, // 80: ck.cloud.v1.Cloud.DefaultUser:output_type -> ck.cloud.v1.DefaultUserResponse
-	54, // 81: ck.cloud.v1.Cloud.HostPlan:output_type -> ck.cloud.v1.HostPlanResponse
-	56, // 82: ck.cloud.v1.Cloud.Script:output_type -> ck.cloud.v1.ScriptResponse
-	58, // 83: ck.cloud.v1.Cloud.Prepare:output_type -> ck.cloud.v1.PrepareResponse
-	60, // 84: ck.cloud.v1.Cloud.RunSetup:output_type -> ck.cloud.v1.RunSetupResponse
-	62, // 85: ck.cloud.v1.Cloud.Proxy:output_type -> ck.cloud.v1.ProxyResponse
-	64, // 86: ck.cloud.v1.Cloud.CheckProxy:output_type -> ck.cloud.v1.CheckProxyResponse
-	66, // 87: ck.cloud.v1.Cloud.HostNameProblem:output_type -> ck.cloud.v1.HostNameProblemResponse
-	63, // [63:88] is the sub-list for method output_type
-	38, // [38:63] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	0,  // 36: ck.cloud.v1.ExplainPowerRequest.instance:type_name -> ck.cloud.v1.Instance
+	2,  // 37: ck.cloud.v1.ExplainListRequest.opts:type_name -> ck.cloud.v1.Values
+	67, // 38: ck.cloud.v1.ExplainResponse.steps:type_name -> ck.cloud.v1.Step
+	0,  // 39: ck.cloud.v1.ExplainFindResponse.instance:type_name -> ck.cloud.v1.Instance
+	1,  // 40: ck.cloud.v1.Values.FlagsEntry.value:type_name -> ck.cloud.v1.StringList
+	5,  // 41: ck.cloud.v1.Info.TextEntry.value:type_name -> ck.cloud.v1.Text
+	17, // 42: ck.cloud.v1.Cloud.Describe:input_type -> ck.cloud.v1.DescribeRequest
+	19, // 43: ck.cloud.v1.Cloud.List:input_type -> ck.cloud.v1.ListRequest
+	21, // 44: ck.cloud.v1.Cloud.Find:input_type -> ck.cloud.v1.FindRequest
+	23, // 45: ck.cloud.v1.Cloud.Place:input_type -> ck.cloud.v1.PlaceRequest
+	25, // 46: ck.cloud.v1.Cloud.Power:input_type -> ck.cloud.v1.PowerRequest
+	27, // 47: ck.cloud.v1.Cloud.Waits:input_type -> ck.cloud.v1.WaitsRequest
+	29, // 48: ck.cloud.v1.Cloud.Shell:input_type -> ck.cloud.v1.ShellRequest
+	31, // 49: ck.cloud.v1.Cloud.Destination:input_type -> ck.cloud.v1.DestinationRequest
+	33, // 50: ck.cloud.v1.Cloud.ForwardCommand:input_type -> ck.cloud.v1.ForwardCommandRequest
+	35, // 51: ck.cloud.v1.Cloud.Login:input_type -> ck.cloud.v1.LoginRequest
+	37, // 52: ck.cloud.v1.Cloud.CheckHost:input_type -> ck.cloud.v1.CheckHostRequest
+	39, // 53: ck.cloud.v1.Cloud.CheckCredentials:input_type -> ck.cloud.v1.CheckCredentialsRequest
+	41, // 54: ck.cloud.v1.Cloud.LookupIP:input_type -> ck.cloud.v1.LookupIPRequest
+	43, // 55: ck.cloud.v1.Cloud.Addresses:input_type -> ck.cloud.v1.AddressesRequest
+	45, // 56: ck.cloud.v1.Cloud.PushKey:input_type -> ck.cloud.v1.PushKeyRequest
+	47, // 57: ck.cloud.v1.Cloud.KeyFile:input_type -> ck.cloud.v1.KeyFileRequest
+	49, // 58: ck.cloud.v1.Cloud.DefaultHost:input_type -> ck.cloud.v1.DefaultHostRequest
+	51, // 59: ck.cloud.v1.Cloud.DefaultUser:input_type -> ck.cloud.v1.DefaultUserRequest
+	53, // 60: ck.cloud.v1.Cloud.HostPlan:input_type -> ck.cloud.v1.HostPlanRequest
+	55, // 61: ck.cloud.v1.Cloud.Script:input_type -> ck.cloud.v1.ScriptRequest
+	57, // 62: ck.cloud.v1.Cloud.Prepare:input_type -> ck.cloud.v1.PrepareRequest
+	59, // 63: ck.cloud.v1.Cloud.RunSetup:input_type -> ck.cloud.v1.RunSetupRequest
+	61, // 64: ck.cloud.v1.Cloud.Proxy:input_type -> ck.cloud.v1.ProxyRequest
+	63, // 65: ck.cloud.v1.Cloud.CheckProxy:input_type -> ck.cloud.v1.CheckProxyRequest
+	65, // 66: ck.cloud.v1.Cloud.HostNameProblem:input_type -> ck.cloud.v1.HostNameProblemRequest
+	68, // 67: ck.cloud.v1.Cloud.ExplainPower:input_type -> ck.cloud.v1.ExplainPowerRequest
+	69, // 68: ck.cloud.v1.Cloud.ExplainList:input_type -> ck.cloud.v1.ExplainListRequest
+	71, // 69: ck.cloud.v1.Cloud.ExplainFind:input_type -> ck.cloud.v1.ExplainFindRequest
+	18, // 70: ck.cloud.v1.Cloud.Describe:output_type -> ck.cloud.v1.DescribeResponse
+	20, // 71: ck.cloud.v1.Cloud.List:output_type -> ck.cloud.v1.ListResponse
+	22, // 72: ck.cloud.v1.Cloud.Find:output_type -> ck.cloud.v1.FindResponse
+	24, // 73: ck.cloud.v1.Cloud.Place:output_type -> ck.cloud.v1.PlaceResponse
+	26, // 74: ck.cloud.v1.Cloud.Power:output_type -> ck.cloud.v1.PowerResponse
+	28, // 75: ck.cloud.v1.Cloud.Waits:output_type -> ck.cloud.v1.WaitsResponse
+	30, // 76: ck.cloud.v1.Cloud.Shell:output_type -> ck.cloud.v1.ShellResponse
+	32, // 77: ck.cloud.v1.Cloud.Destination:output_type -> ck.cloud.v1.DestinationResponse
+	34, // 78: ck.cloud.v1.Cloud.ForwardCommand:output_type -> ck.cloud.v1.ForwardCommandResponse
+	36, // 79: ck.cloud.v1.Cloud.Login:output_type -> ck.cloud.v1.LoginResponse
+	38, // 80: ck.cloud.v1.Cloud.CheckHost:output_type -> ck.cloud.v1.CheckHostResponse
+	40, // 81: ck.cloud.v1.Cloud.CheckCredentials:output_type -> ck.cloud.v1.CheckCredentialsResponse
+	42, // 82: ck.cloud.v1.Cloud.LookupIP:output_type -> ck.cloud.v1.LookupIPResponse
+	44, // 83: ck.cloud.v1.Cloud.Addresses:output_type -> ck.cloud.v1.AddressesResponse
+	46, // 84: ck.cloud.v1.Cloud.PushKey:output_type -> ck.cloud.v1.PushKeyResponse
+	48, // 85: ck.cloud.v1.Cloud.KeyFile:output_type -> ck.cloud.v1.KeyFileResponse
+	50, // 86: ck.cloud.v1.Cloud.DefaultHost:output_type -> ck.cloud.v1.DefaultHostResponse
+	52, // 87: ck.cloud.v1.Cloud.DefaultUser:output_type -> ck.cloud.v1.DefaultUserResponse
+	54, // 88: ck.cloud.v1.Cloud.HostPlan:output_type -> ck.cloud.v1.HostPlanResponse
+	56, // 89: ck.cloud.v1.Cloud.Script:output_type -> ck.cloud.v1.ScriptResponse
+	58, // 90: ck.cloud.v1.Cloud.Prepare:output_type -> ck.cloud.v1.PrepareResponse
+	60, // 91: ck.cloud.v1.Cloud.RunSetup:output_type -> ck.cloud.v1.RunSetupResponse
+	62, // 92: ck.cloud.v1.Cloud.Proxy:output_type -> ck.cloud.v1.ProxyResponse
+	64, // 93: ck.cloud.v1.Cloud.CheckProxy:output_type -> ck.cloud.v1.CheckProxyResponse
+	66, // 94: ck.cloud.v1.Cloud.HostNameProblem:output_type -> ck.cloud.v1.HostNameProblemResponse
+	70, // 95: ck.cloud.v1.Cloud.ExplainPower:output_type -> ck.cloud.v1.ExplainResponse
+	70, // 96: ck.cloud.v1.Cloud.ExplainList:output_type -> ck.cloud.v1.ExplainResponse
+	72, // 97: ck.cloud.v1.Cloud.ExplainFind:output_type -> ck.cloud.v1.ExplainFindResponse
+	70, // [70:98] is the sub-list for method output_type
+	42, // [42:70] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_ck_cloud_v1_cloud_proto_init() }
@@ -4117,7 +4470,7 @@ func file_ck_cloud_v1_cloud_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ck_cloud_v1_cloud_proto_rawDesc), len(file_ck_cloud_v1_cloud_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   70,
+			NumMessages:   76,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

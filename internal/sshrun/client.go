@@ -93,6 +93,11 @@ type Client struct {
 	// this package knows no cloud. A nil CloudOf names no cloud, so a badge
 	// has no cloud name.
 	CloudOf func(proxy string) string
+	// Explain shows the commands that a tunnel or a sync would run, in order,
+	// and closes the rail. When it is set, the client changes nothing: it takes
+	// no lock, makes no folder, pushes no key, and starts no loop. The checks
+	// that only read still run. A nil Explain runs the commands.
+	Explain func(cmds ...run.Cmd) error
 }
 
 // cloudOf names the cloud of a ProxyCommand, or "".
@@ -131,13 +136,23 @@ func (c *Client) Tunnel(ctx context.Context, alias string) error {
 	if len(h.RemoteForwards) == 0 {
 		return fmt.Errorf("no RemoteForward found for %q in ~/.ssh/config. A tunnel needs one, such as: RemoteForward 0.0.0.0:8080 localhost:8080", alias)
 	}
-	lock, err := c.lock(TunnelLock(alias), "a tunnel for "+quoteName(alias))
-	if err != nil {
-		return err
+	if c.Explain == nil {
+		lock, err := c.lock(TunnelLock(alias), "a tunnel for "+quoteName(alias))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Release() }()
 	}
-	defer func() { _ = lock.Release() }()
 	f := h.RemoteForwards[0]
 	c.begin(h, "tunnel", alias+"  :"+f.Port+" → "+f.Target)
+	if c.Explain != nil {
+		// The check and the IP only say yes or no and fill the banner. Neither
+		// is a word of the command, so --explain skips both.
+		if f.Bind == "" || f.Bind == "localhost" || f.Bind == "127.0.0.1" {
+			c.UI.Warn("the forward binds to the loopback of the instance only. Other hosts cannot reach it.")
+		}
+		return c.Explain(run.Cmd{Name: "ssh", Args: tunnelArgs(alias)})
+	}
 	if err := c.checkCredentials(ctx, cloud, h); err != nil {
 		return err
 	}
@@ -172,10 +187,8 @@ func (c *Client) Tunnel(ctx context.Context, alias string) error {
 		Name: "Tunnel", Tool: "ssh", Classify: SSHOutcome, Status: st,
 		Try: func(ctx context.Context) error {
 			st.Connecting(alias, ports, "  Connecting. The tunnel is up when no errors follow.")
-			args := append([]string{"-N"}, sshOptions...)
-			args = append(args, "-o", "ExitOnForwardFailure=yes", "-o", connectTimeout, alias)
 			seen.Reset()
-			return c.Runner.Run(ctx, run.Cmd{Name: "ssh", Args: args, Stdin: c.UI.In, Stdout: st.Writer(), Stderr: io.MultiWriter(st.Writer(), seen)})
+			return c.Runner.Run(ctx, run.Cmd{Name: "ssh", Args: tunnelArgs(alias), Stdin: c.UI.In, Stdout: st.Writer(), Stderr: io.MultiWriter(st.Writer(), seen)})
 		},
 		// A new try cannot fix a port that another session holds. A loop that
 		// went on would take the port when the other session frees it.
@@ -197,6 +210,13 @@ func (c *Client) Tunnel(ctx context.Context, alias string) error {
 		return nil
 	}
 	return err
+}
+
+// tunnelArgs are the ssh arguments of one try of a tunnel. A forward that
+// fails ends ssh, so the loop sees it.
+func tunnelArgs(alias string) []string {
+	args := append([]string{"-N"}, sshOptions...)
+	return append(args, "-o", "ExitOnForwardFailure=yes", "-o", connectTimeout, alias)
 }
 
 // SyncOptions are the flags and paths of a sync. A path of the form
@@ -258,11 +278,13 @@ func (c *Client) Sync(ctx context.Context, o SyncOptions) error {
 	if err != nil {
 		return err
 	}
-	lock, err := c.lock(SyncLock(alias, path), "a sync for "+quoteName(remote))
-	if err != nil {
-		return err
+	if c.Explain == nil {
+		lock, err := c.lock(SyncLock(alias, path), "a sync for "+quoteName(remote))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Release() }()
 	}
-	defer func() { _ = lock.Release() }()
 	job := "sync"
 	if o.Watch {
 		job = "sync --watch"
@@ -272,8 +294,15 @@ func (c *Client) Sync(ctx context.Context, o SyncOptions) error {
 		right = alias + "  " + right
 	}
 	c.begin(h, job, right)
-	if err := c.checkCredentials(ctx, cloud, h); err != nil {
-		return err
+	// The check only says yes or no, so --explain skips it.
+	if c.Explain == nil {
+		if err := c.checkCredentials(ctx, cloud, h); err != nil {
+			return err
+		}
+	}
+	if c.Explain != nil {
+		// One pass: with --watch, ck runs the same pass again every 5 seconds.
+		return c.Explain(run.Cmd{Name: "rsync", Args: rsyncArgs(o, o.Source, o.Dest)})
 	}
 
 	if !c.UI.RailOpen() {
@@ -406,6 +435,9 @@ func (c *Client) syncTwo(ctx context.Context, o SyncOptions) error {
 	ordered := []*end{src, dst}
 	slices.SortFunc(ordered, func(x, y *end) int { return strings.Compare(x.alias, y.alias) })
 	for _, e := range ordered {
+		if c.Explain != nil {
+			break // explaining changes nothing, so it takes no lock
+		}
 		lock, err := c.lock(SyncLock(e.alias, e.path), "a sync for "+quoteName(e.alias+":"+e.path))
 		if err != nil {
 			return err
@@ -422,6 +454,9 @@ func (c *Client) syncTwo(ctx context.Context, o SyncOptions) error {
 		_ = c.UI.Gap()
 	}
 	for _, e := range []*end{src, dst} {
+		if c.Explain != nil {
+			break // the checks only say yes or no
+		}
 		if err := c.checkEnd(ctx, e); err != nil {
 			return err
 		}
@@ -448,6 +483,19 @@ func (c *Client) syncTwo(ctx context.Context, o SyncOptions) error {
 // other, so it works across clouds and networks.
 func (c *Client) syncViaCache(ctx context.Context, o SyncOptions, src, dst *end) error {
 	relay := filepath.Join(c.CacheDir, "relay", RelayFolder(src.alias, src.path))
+	passes := []struct{ name, from, to, doing, done string }{
+		{"Sync of " + src.alias + " to the relay folder", src.alias + ":" + remoteDir(src.path), relay + "/",
+			"Copying " + o.Source + " to the relay folder", "Copied " + o.Source + " to the relay folder"},
+		{"Sync of the relay folder to " + dst.alias, relay + "/", dst.alias + ":" + remoteDir(dst.path),
+			"Copying the relay folder to " + o.Dest, "Copied the relay folder to " + o.Dest},
+	}
+	if c.Explain != nil {
+		var cmds []run.Cmd
+		for _, p := range passes {
+			cmds = append(cmds, run.Cmd{Name: "rsync", Args: rsyncArgs(o, p.from, p.to)})
+		}
+		return c.Explain(cmds...)
+	}
 	if err := os.MkdirAll(relay, 0o700); err != nil {
 		return fmt.Errorf("make the relay folder: %w", err)
 	}
@@ -457,12 +505,6 @@ func (c *Client) syncViaCache(ctx context.Context, o SyncOptions, src, dst *end)
 		c.UI.Info("  %s (%s)\n", dst.alias, c.describe(dst.host))
 	}
 
-	passes := []struct{ name, from, to, doing, done string }{
-		{"Sync of " + src.alias + " to the relay folder", src.alias + ":" + remoteDir(src.path), relay + "/",
-			"Copying " + o.Source + " to the relay folder", "Copied " + o.Source + " to the relay folder"},
-		{"Sync of the relay folder to " + dst.alias, relay + "/", dst.alias + ":" + remoteDir(dst.path),
-			"Copying the relay folder to " + o.Dest, "Copied the relay folder to " + o.Dest},
-	}
 	for _, p := range passes {
 		if c.UI.RailOpen() {
 			if err := c.railPass(ctx, p.doing, p.done, o, p.from, p.to); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/app"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshrun"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshsetup"
@@ -63,6 +64,10 @@ type Flag struct {
 	// Exclusive lists the flags of the same command that the user must not set
 	// together with this one.
 	Exclusive []string
+	// Pick lists the values of a string flag that names a cloud object, such
+	// as --rds. The flag then completes from it, and a bare flag shows it as a
+	// pick list. Nil makes a plain flag. A plugin cannot set it yet.
+	Pick *Lookup
 }
 
 // Info describes how a cloud looks in the commands and the help text.
@@ -175,6 +180,9 @@ type Command struct {
 	Tool string
 	Args []string
 }
+
+// Step is the --explain step of c.
+func (c Command) Step() Step { return Step{Tool: c.Tool, Args: c.Args} }
 
 // Shell lets the builder open a shell on an instance.
 type Shell interface {
@@ -289,4 +297,22 @@ type Proxier interface {
 // Flagger is an optional part. A cloud implements it to add flags.
 type Flagger interface {
 	Flags() []Flag
+}
+
+// Step is one thing that a job would do under --explain: a native command,
+// or a note for a job with none.
+type Step = app.Step
+
+// Explainer is a core part. It says what a job of the cloud would do, for
+// --explain, and makes no call. Each cloud gives its own steps, and the
+// builder decides when to stop and how to print them.
+type Explainer interface {
+	// ExplainPower says what Power would do for inst.
+	ExplainPower(inst Instance, a Action, wait bool) ([]Step, error)
+	// ExplainList says what List would call for f.
+	ExplainList(f ListFilter) ([]Step, error)
+	// ExplainFind says whether ref alone fills in the command, such as a
+	// full instance ID. Then it returns the instance, and the builder makes no
+	// lookup. An empty ref is never enough.
+	ExplainFind(ref string) (Instance, bool)
 }

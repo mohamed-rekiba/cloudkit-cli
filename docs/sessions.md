@@ -287,13 +287,12 @@ A glob that skips the file name, such as `*.sh`, does not count. `ck shell unins
 - It asks first. The command names the target file and asks "Write the shell file and the line?". The default answer is yes, because you asked for the change. `--yes` answers yes. With no terminal and no `--yes`, it prints what it would do, and fails with the hint `ck shell install --yes`. A linked startup file is the one exception: see the next item.
 - A link gets its own question. When the target is a link, or a drop-in file in a folder that is a link, `ck` follows the link to the real file. It asks to add the line there, and the default answer is no. It asks only for a regular file that you can write and that a tool such as Nix does not build. `--yes` answers yes. On a no, or with no terminal, `ck` writes the shell file, leaves the link alone, prints the block to add to your dotfiles, and exits 0.
 - A startup file that is a folder is an error. `.zshrc`, `.bashrc`, `.bash_profile`, or the PowerShell profile can be a folder, or a link to a folder. `install` and `uninstall` then stop, name the path, and write nothing. Move the folder away, point the name at a file, or pass another file with `--rc`. `ck doctor` shows its `line` row as `fail` with the same text.
-- An old form is replaced. A block with the markers `# >>> ck >>>` becomes the Cloud Kit block. A line with `ck shell-init` is removed after a yes.
 
 When the command ends, it says how to load the file in the open shell: `source <file>`, or `. <file>` for PowerShell. A shell that you open later loads it by itself.
 
 ### Uninstall
 
-`ck shell uninstall [shell]` removes the block with its markers, a block with the old markers `# >>> ck >>>`, and a line with no markers. Then it deletes the shell file. It asks first ("Remove ck from your shell?"), and `--yes` skips the question. For a link, it asks to edit the real file, and `--yes` answers that question too. `--rc <file>` also looks for the line in this file.
+`ck shell uninstall [shell]` removes the block with its markers and a line with no markers. Then it deletes the shell file. It asks first ("Remove ck from your shell?"), and `--yes` skips the question. For a link, it asks to edit the real file, and `--yes` answers that question too. `--rc <file>` also looks for the line in this file.
 
 The command ends with a note to open a new shell. Variables that a session set stay in the shells that are open.
 

@@ -179,23 +179,6 @@ func TestShellInstallAsksInATerminal(t *testing.T) {
 	}
 }
 
-func TestShellInstallRemovesTheOldEvalLineWithTheSameYes(t *testing.T) {
-	t.Parallel()
-	deps, home := shellDeps(t, nil)
-	rc := filepath.Join(home, ".zshrc")
-	if err := os.WriteFile(rc, []byte("eval \"$(ck shell-init)\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if code, _, errOut := runCLI(t, deps, "shell", "install", "--yes"); code != 0 {
-		t.Fatalf("code = %d, stderr = %q", code, errOut)
-	}
-
-	if got := readFile(t, rc); strings.Contains(got, "ck shell-init") || !strings.Contains(got, "# >>> Cloud Kit >>>") {
-		t.Errorf(".zshrc = %q", got)
-	}
-}
-
 // With --yes, install follows a chain of two links to the real file. Both links
 // stay links.
 func TestShellInstallYesFollowsAChainOfLinks(t *testing.T) {

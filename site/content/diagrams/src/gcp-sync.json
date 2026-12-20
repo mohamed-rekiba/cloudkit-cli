@@ -1,0 +1,20 @@
+{
+ "title": "A sync between your machine and a GCE instance over IAP",
+ "desc": "rsync runs on your machine and reads the host entry. The host entry sends the SSH link through gcloud and IAP to port 22 of the GCE instance, and the files go to or come from a folder on the instance.",
+ "heading": "A sync over IAP",
+ "names": {"you": "Your machine", "server": "Google Cloud"},
+ "nodes": [
+  {"id": "folder", "text": "Your folder\n./site/", "col": 0, "row": 0, "shape": "folder", "kind": "you"},
+  {"id": "rsync", "text": "rsync\nHost entry", "col": 1, "row": 0, "shape": "process", "kind": "you"},
+  {"id": "iap", "text": "IAP\nReached by gcloud", "col": 2, "row": 0, "shape": "shield", "kind": "server"},
+  {"id": "vm", "text": "GCE instance\n/var/www/site", "col": 3, "row": 0, "shape": "virtual-machine", "kind": "server"}
+ ],
+ "edges": [
+  {"from": "folder", "to": "rsync", "label": "1 files"},
+  {"from": "rsync", "to": "iap", "label": "2 gcloud"},
+  {"from": "iap", "to": "vm", "label": "3 port 22"}
+ ],
+ "groups": [
+  {"label": "Google Cloud", "nodes": ["iap", "vm"], "kind": "server"}
+ ]
+}

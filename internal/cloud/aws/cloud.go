@@ -41,6 +41,9 @@ type Cloud struct {
 	// command package sets the rule, so this package does not parse command
 	// lines. nil owns no entry.
 	Owns func(proxy string) bool
+	// NoLogin makes Login fail with the login command instead of running it.
+	// --explain sets it: a login changes the files of the cloud tool.
+	NoLogin bool
 }
 
 // CheckHost implements sshrun.Reacher. It stops the loop early on a host
@@ -109,6 +112,9 @@ func (c *Cloud) Login(ctx context.Context, t Target) (Identity, error) {
 		return Identity{}, ui.Hint(fmt.Errorf("AWS credentials are not valid for profile '%s': %w", name, err), "aws configure list --profile "+name)
 	}
 
+	if c.NoLogin {
+		return Identity{}, ui.Hint(fmt.Errorf("the AWS SSO session of profile '%s' has expired, and --explain does not log in: %w", root.Name, err), "aws sso login --profile "+root.Name)
+	}
 	c.UI.Info("The AWS SSO session has expired. Logging in with profile %s...", root.Name)
 	if err := c.SSOLogin(ctx, root.Name); err != nil {
 		return Identity{}, err

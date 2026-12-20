@@ -86,7 +86,7 @@ func newGCPCmd(a *env) *cobra.Command {
 	cmd.PersistentFlags().StringVar(&f.project, "project", "", "Project (default: the active gcloud config)")
 	cmd.PersistentFlags().StringVar(&f.zone, "zone", "", "Zone (default: found from the name)")
 	a.registerLookups(cmd, f)
-	app.AddGroup(cmd, "Sessions", newGCPSessionCmd(a), newGCPSwitchCmd(a), newGCPLogoutCmd(a))
+	app.AddGroup(cmd, "Sessions", app.MarkExplainAll(app.ExplainShows, newGCPSessionCmd(a), newGCPSwitchCmd(a), newGCPLogoutCmd(a))...)
 	app.AddGroup(cmd, "Services", job.Instances(a.Factory, newGCEPart(a, f), &Cloud{a: a}), newMIGCmd(a, f))
 	a.PassThrough.Add(cmd, gcpPassThrough())
 	return cmd

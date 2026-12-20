@@ -29,6 +29,11 @@ func (b *builder) proxyCmd(p Proxier) *cobra.Command {
 			if err := b.needTools(true); err != nil {
 				return err
 			}
+			if b.f.G.Explain {
+				// The key push is a write, and the command comes back from it, so
+				// a note says both.
+				return app.Explain(b.f.UI(), app.NoteStep("would push the public key %s to %s for %s, then carry the ssh traffic to port %s", key, instance, user, port))
+			}
 			// ExpandHome needs the home folder only for a path that starts
 			// with ~/. For any other path the error does not matter.
 			home, _ := b.f.HomeDir()

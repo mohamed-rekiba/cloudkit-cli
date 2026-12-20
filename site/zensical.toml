@@ -21,17 +21,46 @@ extra_javascript = ["assets/ck-site.js"]
 nav = [
   { "Install" = "install.md" },
   { "Get started" = "get-started.md" },
-  { "Guides" = [
-    { "Sessions and terminals" = "guides/sessions.md" },
-    { "SSH, tunnels, and port forwards" = "guides/tunnels.md" },
-    { "Sync files" = "guides/sync.md" },
-    { "ECS containers" = "guides/ecs.md" },
-    { "GCP instance groups" = "guides/mig.md" },
-    { "Plugins" = "guides/plugins.md" },
+  { "How ck works" = [
+    { "Sessions and terminals" = "concepts/sessions.md" },
+    { "Pick lists" = "concepts/pick-lists.md" },
+    { "Explain a command" = "concepts/explain.md" },
+    { "Output, errors, and questions" = "concepts/output.md" },
+    { "Host entries and SSH keys" = "concepts/host-entries.md" },
+    { "Reconnects and locks" = "concepts/reconnects.md" },
   ] },
-  { "Commands" = "commands.md" },
+  { "AWS" = [
+    { "Login and sessions" = "aws/login.md" },
+    { "Services" = [
+      { "EC2" = "aws/ec2.md" },
+      { "ECS" = "aws/ecs.md" },
+    ] },
+    { "Features" = [
+      { "Port forward" = "aws/port-forward.md" },
+      { "Tunnel" = "aws/tunnel.md" },
+      { "Sync" = "aws/sync.md" },
+    ] },
+    { "Command reference" = "aws/reference.md" },
+  ] },
+  { "Google Cloud" = [
+    { "Login and sessions" = "gcp/login.md" },
+    { "Services" = [
+      { "GCE" = "gcp/gce.md" },
+      { "MIG" = "gcp/mig.md" },
+    ] },
+    { "Features" = [
+      { "Port forward" = "gcp/port-forward.md" },
+      { "Tunnel" = "gcp/tunnel.md" },
+      { "Sync" = "gcp/sync.md" },
+    ] },
+    { "Command reference" = "gcp/reference.md" },
+  ] },
+  { "Sync between clouds" = "sync-between-clouds.md" },
+  { "Plugins" = "plugins.md" },
+  { "Reference" = "reference.md" },
   { "Troubleshooting" = "troubleshooting.md" },
 ]
+
 
 [project.theme]
 language = "en"

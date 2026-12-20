@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -134,6 +135,28 @@ func (*Fake) Power(_ context.Context, inst job.Instance, a job.Action, wait bool
 			{Key: "ratio", Header: "RATIO", Value: 0.5},
 		},
 	}, nil
+}
+
+// ExplainPower gives the command that a CLI of the fake cloud would run.
+func (*Fake) ExplainPower(inst job.Instance, a job.Action, wait bool) ([]job.Step, error) {
+	return []job.Step{{Tool: "fakecloud", Args: []string{string(a) + "-vm", inst.ID, "--wait=" + strconv.FormatBool(wait)}}}, nil
+}
+
+// ExplainList gives the list command of the fake cloud CLI.
+func (*Fake) ExplainList(f job.ListFilter) ([]job.Step, error) {
+	args := []string{"list-vms"}
+	if f.State != "" {
+		args = append(args, "--state", f.State)
+	}
+	return []job.Step{{Tool: "fakecloud", Args: args}}, nil
+}
+
+// ExplainFind takes a full fake ID, such as i-0001, with no lookup.
+func (*Fake) ExplainFind(ref string) (job.Instance, bool) {
+	if len(ref) != 6 || !strings.HasPrefix(ref, "i-") {
+		return job.Instance{}, false
+	}
+	return job.Instance{Cloud: "fake", ID: ref}, true
 }
 
 // Waits follows the wait flag, so a test can drive both paths.

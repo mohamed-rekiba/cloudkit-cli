@@ -216,9 +216,10 @@ func containers(t aws.Task) job.Lookup {
 	}
 }
 
-// completeECS adds completion to -c, -s, and --task wherever a command has
-// them, and to the arguments of ecs use. A completion cannot ask the user, so
-// it uses the quiet lookup of the cluster.
+// completeECS adds completion to -c, -s, --task, and --container wherever a
+// command has them, and to the arguments of ecs use. Each of the flags is a
+// pick flag: a bare one shows a list. A completion cannot ask the user, so it
+// uses the quiet lookup of the cluster.
 func (a *env) completeECS(ecsCmd *cobra.Command, f *awsFlags) {
 	fn := a.completionFinder(f)
 	for _, sub := range ecsCmd.Commands() {
@@ -231,9 +232,11 @@ func (a *env) completeECS(ecsCmd *cobra.Command, f *awsFlags) {
 		}
 		if sub.Flags().Lookup("cluster") != nil {
 			fn.clusters().MustFlag(sub, "cluster")
+			app.MarkPick(sub, "cluster")
 		}
 		if sub.Flags().Lookup("service") != nil {
 			fn.services(cluster).MustFlag(sub, "service")
+			app.MarkPick(sub, "service")
 		}
 		if sub.Flags().Lookup("task") != nil {
 			service := func() string {
@@ -249,10 +252,41 @@ func (a *env) completeECS(ecsCmd *cobra.Command, f *awsFlags) {
 				return s
 			}
 			fn.tasks(cluster, service, nil).MustFlag(sub, "task")
+			app.MarkPick(sub, "task")
+		}
+		if sub.Flags().Lookup("container") != nil {
+			fn.taskContainers(cluster, flagValue("task")).MustFlag(sub, "container")
+			app.MarkPick(sub, "container")
 		}
 		if sub.Name() == "use" {
 			sub.ValidArgsFunction = a.completeECSUse(fn)
 		}
+	}
+}
+
+// taskContainers covers the containers of the task that task names. An empty
+// cluster or task gives no choices.
+func (e ecsFinder) taskContainers(cluster, task func() string) job.Lookup {
+	return job.Lookup{
+		Kind:    job.KindECSContainer,
+		What:    "container",
+		Hint:    "ck aws ecs task",
+		Timeout: e.a.Timeout,
+		Find: func(ctx context.Context, ref string) ([]job.Choice, error) {
+			c, t := cluster(), task()
+			if c == "" || t == "" {
+				return nil, nil
+			}
+			api, err := e.api(ctx)
+			if err != nil {
+				return nil, err
+			}
+			tk, err := aws.DescribeTask(ctx, api.ECS, c, t)
+			if err != nil {
+				return nil, e.a.TimedOut(err)
+			}
+			return job.Match(names(tk.ContainerNames()), ref), nil
+		},
 	}
 }
 

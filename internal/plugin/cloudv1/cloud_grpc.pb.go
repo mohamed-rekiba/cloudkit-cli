@@ -52,6 +52,9 @@ const (
 	Cloud_Proxy_FullMethodName            = "/ck.cloud.v1.Cloud/Proxy"
 	Cloud_CheckProxy_FullMethodName       = "/ck.cloud.v1.Cloud/CheckProxy"
 	Cloud_HostNameProblem_FullMethodName  = "/ck.cloud.v1.Cloud/HostNameProblem"
+	Cloud_ExplainPower_FullMethodName     = "/ck.cloud.v1.Cloud/ExplainPower"
+	Cloud_ExplainList_FullMethodName      = "/ck.cloud.v1.Cloud/ExplainList"
+	Cloud_ExplainFind_FullMethodName      = "/ck.cloud.v1.Cloud/ExplainFind"
 )
 
 // CloudClient is the client API for Cloud service.
@@ -95,6 +98,13 @@ type CloudClient interface {
 	CheckProxy(ctx context.Context, in *CheckProxyRequest, opts ...grpc.CallOption) (*CheckProxyResponse, error)
 	// Check for `ck doctor`.
 	HostNameProblem(ctx context.Context, in *HostNameProblemRequest, opts ...grpc.CallOption) (*HostNameProblemResponse, error)
+	// Explainer: what a job would do under --explain. The answers need no cloud
+	// call. A plugin built before these calls answers Unimplemented: ck then
+	// refuses ExplainPower and ExplainList, and looks the instance up in place
+	// of ExplainFind.
+	ExplainPower(ctx context.Context, in *ExplainPowerRequest, opts ...grpc.CallOption) (*ExplainResponse, error)
+	ExplainList(ctx context.Context, in *ExplainListRequest, opts ...grpc.CallOption) (*ExplainResponse, error)
+	ExplainFind(ctx context.Context, in *ExplainFindRequest, opts ...grpc.CallOption) (*ExplainFindResponse, error)
 }
 
 type cloudClient struct {
@@ -355,6 +365,36 @@ func (c *cloudClient) HostNameProblem(ctx context.Context, in *HostNameProblemRe
 	return out, nil
 }
 
+func (c *cloudClient) ExplainPower(ctx context.Context, in *ExplainPowerRequest, opts ...grpc.CallOption) (*ExplainResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExplainResponse)
+	err := c.cc.Invoke(ctx, Cloud_ExplainPower_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cloudClient) ExplainList(ctx context.Context, in *ExplainListRequest, opts ...grpc.CallOption) (*ExplainResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExplainResponse)
+	err := c.cc.Invoke(ctx, Cloud_ExplainList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cloudClient) ExplainFind(ctx context.Context, in *ExplainFindRequest, opts ...grpc.CallOption) (*ExplainFindResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExplainFindResponse)
+	err := c.cc.Invoke(ctx, Cloud_ExplainFind_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CloudServer is the server API for Cloud service.
 // All implementations must embed UnimplementedCloudServer
 // for forward compatibility.
@@ -396,6 +436,13 @@ type CloudServer interface {
 	CheckProxy(context.Context, *CheckProxyRequest) (*CheckProxyResponse, error)
 	// Check for `ck doctor`.
 	HostNameProblem(context.Context, *HostNameProblemRequest) (*HostNameProblemResponse, error)
+	// Explainer: what a job would do under --explain. The answers need no cloud
+	// call. A plugin built before these calls answers Unimplemented: ck then
+	// refuses ExplainPower and ExplainList, and looks the instance up in place
+	// of ExplainFind.
+	ExplainPower(context.Context, *ExplainPowerRequest) (*ExplainResponse, error)
+	ExplainList(context.Context, *ExplainListRequest) (*ExplainResponse, error)
+	ExplainFind(context.Context, *ExplainFindRequest) (*ExplainFindResponse, error)
 	mustEmbedUnimplementedCloudServer()
 }
 
@@ -480,6 +527,15 @@ func (UnimplementedCloudServer) CheckProxy(context.Context, *CheckProxyRequest) 
 }
 func (UnimplementedCloudServer) HostNameProblem(context.Context, *HostNameProblemRequest) (*HostNameProblemResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method HostNameProblem not implemented")
+}
+func (UnimplementedCloudServer) ExplainPower(context.Context, *ExplainPowerRequest) (*ExplainResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExplainPower not implemented")
+}
+func (UnimplementedCloudServer) ExplainList(context.Context, *ExplainListRequest) (*ExplainResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExplainList not implemented")
+}
+func (UnimplementedCloudServer) ExplainFind(context.Context, *ExplainFindRequest) (*ExplainFindResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExplainFind not implemented")
 }
 func (UnimplementedCloudServer) mustEmbedUnimplementedCloudServer() {}
 func (UnimplementedCloudServer) testEmbeddedByValue()               {}
@@ -952,6 +1008,60 @@ func _Cloud_HostNameProblem_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Cloud_ExplainPower_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExplainPowerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CloudServer).ExplainPower(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Cloud_ExplainPower_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CloudServer).ExplainPower(ctx, req.(*ExplainPowerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Cloud_ExplainList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExplainListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CloudServer).ExplainList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Cloud_ExplainList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CloudServer).ExplainList(ctx, req.(*ExplainListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Cloud_ExplainFind_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExplainFindRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CloudServer).ExplainFind(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Cloud_ExplainFind_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CloudServer).ExplainFind(ctx, req.(*ExplainFindRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Cloud_ServiceDesc is the grpc.ServiceDesc for Cloud service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1058,6 +1168,18 @@ var Cloud_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HostNameProblem",
 			Handler:    _Cloud_HostNameProblem_Handler,
+		},
+		{
+			MethodName: "ExplainPower",
+			Handler:    _Cloud_ExplainPower_Handler,
+		},
+		{
+			MethodName: "ExplainList",
+			Handler:    _Cloud_ExplainList_Handler,
+		},
+		{
+			MethodName: "ExplainFind",
+			Handler:    _Cloud_ExplainFind_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

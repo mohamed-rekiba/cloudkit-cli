@@ -57,7 +57,7 @@ Settings for the install scripts:
 ck shell install
 ```
 
-`ck` names the startup file, for example `~/.zshrc`, and asks before it adds one marked line. The line loads the shell hook and the tab completion. Without the hook, a session command cannot change your terminal. Open a new terminal after this step.
+`ck` names the startup file, for example `~/.zshrc`, and asks before it adds one marked line. The line loads the prompt hook and the tab completion. Without the prompt hook, a session command cannot change your terminal. Open a new terminal after this step.
 
 `ck shell install` takes `zsh`, `bash`, or `powershell`. Add `--print` to see what it would do and change nothing.
 

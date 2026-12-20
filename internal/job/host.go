@@ -19,7 +19,12 @@ func (b *builder) hostCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "host", Short: t.Short, Long: t.Long}
 	ls := b.lsHostsCmd()
 	MarkLists(ls)
-	cmd.AddCommand(b.hostAddCmd(), b.hostRmCmd(), ls)
+	// host ls reads the local SSH config only, so it runs under --explain.
+	app.MarkExplain(ls, app.ExplainRuns)
+	add, rm := b.hostAddCmd(), b.hostRmCmd()
+	app.MarkExplain(add, app.ExplainShows)
+	app.MarkExplain(rm, app.ExplainShows)
+	cmd.AddCommand(add, rm, ls)
 	return app.Group(cmd)
 }
 
@@ -48,6 +53,8 @@ func (b *builder) hostAddCmd() *cobra.Command {
 }
 
 func (b *builder) runHostAdd(ctx context.Context, ref string, p HostParams, portSet, dryRun bool) error {
+	// --explain is the dry run: it shows each change and changes nothing.
+	dryRun = dryRun || b.f.G.Explain
 	u := b.f.UI()
 	if err := Need(NewPrompter(b.f, u), b.instanceLookup(u, map[string]Instance{}), ref); err != nil {
 		return err

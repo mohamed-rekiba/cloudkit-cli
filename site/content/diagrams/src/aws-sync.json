@@ -1,0 +1,68 @@
+{
+ "title": "How a sync reaches an EC2 instance",
+ "desc": "ck runs rsync on your laptop. rsync starts ssh with the host entry. The ProxyCommand of the entry runs ck aws ec2 proxy, which pushes your public key with EC2 Instance Connect and opens an SSM session to sshd on the instance.",
+ "heading": "A sync over SSM",
+ "names": {
+  "you": "Your laptop",
+  "server": "AWS"
+ },
+ "nodes": [
+  {
+   "id": "files",
+   "text": "Your files\nA local folder",
+   "col": 0,
+   "row": 0,
+   "shape": "folder",
+   "kind": "you"
+  },
+  {
+   "id": "rsync",
+   "text": "rsync and ssh\nRun ck aws ec2 proxy",
+   "col": 1,
+   "row": 0,
+   "shape": "process",
+   "kind": "you"
+  },
+  {
+   "id": "ssm",
+   "text": "SSM session\nKey pushed first",
+   "col": 2,
+   "row": 0,
+   "shape": "aws-systems-manager"
+  },
+  {
+   "id": "ec2",
+   "text": "EC2 instance\nsshd and rsync",
+   "col": 3,
+   "row": 0,
+   "shape": "aws-ec2"
+  }
+ ],
+ "edges": [
+  {
+   "from": "files",
+   "to": "rsync",
+   "label": "1 ck sync"
+  },
+  {
+   "from": "rsync",
+   "to": "ssm",
+   "label": "2 ProxyCommand"
+  },
+  {
+   "from": "ssm",
+   "to": "ec2",
+   "label": "3 port 22"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Your AWS account",
+   "nodes": [
+    "ssm",
+    "ec2"
+   ],
+   "kind": "server"
+  }
+ ]
+}

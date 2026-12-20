@@ -27,7 +27,8 @@ import (
 // testing.T. A nil writer discards.
 func Execute(ctx context.Context, deps app.Deps, build func(*app.Factory) *cobra.Command, args []string) int {
 	root, f := Root(deps, build)
-	root.SetArgs(args)
+	// The same rewrite as cli.Execute, so a bare pick flag parses the same.
+	root.SetArgs(app.RewriteBarePicks(root, args))
 	err := root.ExecuteContext(ctx)
 	if err != nil {
 		f.UI().Error(err)

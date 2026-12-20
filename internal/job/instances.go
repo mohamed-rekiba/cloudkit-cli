@@ -24,6 +24,7 @@ type Parts interface {
 	Forwarder
 	SSH
 	Hoster
+	Explainer
 }
 
 // builder holds the shared state of the commands of one cloud, so each
@@ -54,9 +55,14 @@ func Instances(f *app.Factory, c Parts, owner doctor.Checker) *cobra.Command {
 	if p, ok := c.(Proxier); ok {
 		connect = append(connect, b.proxyCmd(p))
 	}
+	sync := b.syncCmd()
+	// Each of these stops where it would act under --explain.
+	for _, c := range append(append(instances, connect...), sync) {
+		app.MarkExplain(c, app.ExplainShows)
+	}
 	app.AddGroup(cmd, "Instances", instances...)
 	app.AddGroup(cmd, "Connect", connect...)
-	app.AddGroup(cmd, "Files", b.syncCmd())
+	app.AddGroup(cmd, "Files", sync)
 	app.AddGroup(cmd, "Setup", b.hostCmd())
 	return app.Group(cmd)
 }
@@ -91,6 +97,10 @@ func (b *builder) addFlags(cmd *cobra.Command, job string) {
 			cmd.Flags().StringArray(fl.Name, nil, fl.Usage)
 		default:
 			cmd.Flags().String(fl.Name, fl.Default, fl.Usage)
+			if fl.Pick != nil {
+				app.MarkPick(cmd, fl.Name)
+				fl.Pick.MustFlag(cmd, fl.Name)
+			}
 		}
 	}
 	for _, fl := range b.flags {
@@ -129,6 +139,44 @@ func (b *builder) values(cmd *cobra.Command, job string) Values {
 		v[fl.Name] = []string{f.Value.String()}
 	}
 	return v
+}
+
+// pickBare fills in each pick flag of job that the user gave with no value:
+// it shows the pick list of the flag and puts the choice into v.
+func (b *builder) pickBare(ctx context.Context, u *ui.UI, cmd *cobra.Command, job string, v Values) error {
+	for _, fl := range b.bareFlags(cmd, job) {
+		lk := *fl.Pick
+		lk.Wait = func(ctx context.Context, label string, fn func(ctx context.Context) error) error {
+			return b.call(ctx, u, label, func(ctx context.Context, _ *ui.Progress) error { return fn(ctx) })
+		}
+		c, err := Pick(ctx, NewPrompter(b.f, u), lk, "")
+		if err != nil {
+			return err
+		}
+		v[fl.Name] = []string{c.Value}
+	}
+	return nil
+}
+
+// needBare fails before any call when a bare pick flag of job has no
+// terminal for its list. The error names the command that lists the values.
+func (b *builder) needBare(u *ui.UI, cmd *cobra.Command, job string) error {
+	for _, fl := range b.bareFlags(cmd, job) {
+		if err := Need(NewPrompter(b.f, u), *fl.Pick, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *builder) bareFlags(cmd *cobra.Command, job string) []Flag {
+	var out []Flag
+	for _, fl := range b.flags {
+		if fl.Job == job && fl.Pick != nil && app.NoValue(cmd, fl.Name) {
+			out = append(out, fl)
+		}
+	}
+	return out
 }
 
 // ParsePairs turns the values of a repeatable flag such as --tag into a map.
@@ -252,6 +300,14 @@ func (i Instance) detail() string {
 // pick returns the instance that ref names. When ref is empty, the user picks
 // from a list of the instances in the state want.
 func (b *builder) pick(ctx context.Context, u *ui.UI, ref string, want State) (Instance, error) {
+	if b.f.G.Explain && ref != "" {
+		// --explain makes only the calls that fill in the command. A ref that
+		// is enough needs none, and the state is a check, so it is skipped.
+		if inst, ok := b.c.ExplainFind(ref); ok {
+			return inst, nil
+		}
+		want = ""
+	}
 	found := map[string]Instance{}
 	lk := b.instanceLookup(u, found).Wanting(want)
 	c, err := Pick(ctx, NewPrompter(b.f, u), lk, ref)
@@ -259,6 +315,16 @@ func (b *builder) pick(ctx context.Context, u *ui.UI, ref string, want State) (I
 		return Instance{}, err
 	}
 	return found[c.Key], nil
+}
+
+// refIsEnough says whether ref alone fills in the command under --explain, so
+// the command makes no lookup and needs no credential check.
+func (b *builder) refIsEnough(ref string) bool {
+	if ref == "" {
+		return false
+	}
+	_, ok := b.c.ExplainFind(ref)
+	return ok
 }
 
 // complete offers the names of the instances for the first argument of cmd.

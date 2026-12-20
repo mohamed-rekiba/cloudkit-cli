@@ -1,0 +1,99 @@
+{
+ "type": "state",
+ "title": "The reconnect loop",
+ "desc": "The loop runs one try. When the link drops, it waits 5, then 10, then 20, then 30 seconds, and tries again. It gives up after 5 failed tries in a row, or at once for a code that a new try cannot fix. A clean try ends a one-shot job. With --watch, a sync waits 5 seconds and runs again. Ctrl+C ends the loop.",
+ "names": {
+  "server": "Cloud Kit"
+ },
+ "states": [
+  {
+   "id": "start",
+   "initial": true,
+   "col": 1,
+   "row": 0
+  },
+  {
+   "id": "between",
+   "text": "Between passes\nsync --watch only\nWaits 5 s",
+   "col": 0,
+   "row": 1,
+   "kind": "server"
+  },
+  {
+   "id": "trying",
+   "text": "Trying\nOne ssh or rsync run\nA run of 60 s resets the count",
+   "col": 1,
+   "row": 1,
+   "kind": "server"
+  },
+  {
+   "id": "waiting",
+   "text": "Waiting\n5, 10, 20, then 30 s\nUp to a fifth less",
+   "col": 2,
+   "row": 1,
+   "kind": "server",
+   "color": "orange"
+  },
+  {
+   "id": "ended",
+   "final": true,
+   "col": 1,
+   "row": 2
+  }
+ ],
+ "transitions": [
+  {
+   "from": "start",
+   "to": "trying"
+  },
+  {
+   "from": "trying",
+   "to": "waiting",
+   "event": "drop",
+   "guard": "under 5 fails",
+   "tone": "fail",
+   "shift": -12
+  },
+  {
+   "from": "waiting",
+   "to": "trying",
+   "event": "wait over",
+   "shift": 12
+  },
+  {
+   "from": "trying",
+   "to": "between",
+   "event": "clean pass",
+   "guard": "--watch",
+   "shift": -12
+  },
+  {
+   "from": "between",
+   "to": "trying",
+   "event": "5 s over",
+   "shift": 12
+  },
+  {
+   "from": "trying",
+   "to": "ended",
+   "event": "clean pass",
+   "guard": "no --watch",
+   "tone": "pass",
+   "shift": -40
+  },
+  {
+   "from": "trying",
+   "to": "ended",
+   "event": "gave up",
+   "guard": "5 fails, or stop code",
+   "tone": "fail",
+   "shift": 40
+  },
+  {
+   "from": "waiting",
+   "to": "ended",
+   "event": "Ctrl+C",
+   "route": "vh"
+  }
+ ]
+}

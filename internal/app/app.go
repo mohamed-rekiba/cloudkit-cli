@@ -87,6 +87,9 @@ type Globals struct {
 	Yes     bool
 	Verbose bool
 	Timeout time.Duration
+	// Explain makes a command change nothing and start no tool. It shows what
+	// it would do instead: the native command, or a note. See Explain.
+	Explain bool
 	// ExportFormat chooses the shell that --export writes for: posix or
 	// powershell. The shell hook sets it, so help hides the flag.
 	ExportFormat string
@@ -145,6 +148,7 @@ func (f *Factory) BindFlags(root *cobra.Command) {
 	flags.BoolVar(&f.G.Yes, "yes", false, "answer yes to every question")
 	flags.BoolVar(&f.G.Verbose, "verbose", false, "log each system tool call to stderr")
 	flags.DurationVar(&f.G.Timeout, "timeout", 30*time.Second, "time limit for each short call")
+	flags.BoolVar(&f.G.Explain, "explain", false, "show what the command would do, and change nothing")
 
 	flags.StringVar(&f.G.ExportFormat, "export-format", shellinit.POSIX, "shell code that --export prints: posix or powershell")
 	_ = flags.MarkHidden("export-format") // cannot fail: the flag is defined above
@@ -254,11 +258,25 @@ func (f *Factory) Clock() ui.Clock { return ui.Clock{Now: f.Deps.Now} }
 // TimedOut adds the fix to a deadline error of a short call. It returns other
 // errors as they are.
 func (f *Factory) TimedOut(err error) error {
-	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("the call timed out after %s. Pass a longer --timeout to give it more time: %w", f.G.Timeout, err)
+	var done *timedOutError
+	if errors.As(err, &done) || !errors.Is(err, context.DeadlineExceeded) {
+		return err // wrapped once already, or no time limit
 	}
-	return err
+	return &timedOutError{limit: f.G.Timeout, err: err}
 }
+
+// timedOutError is the error of TimedOut. Its type lets TimedOut see that an
+// error has the text already, because a call and the lookup in it both wrap.
+type timedOutError struct {
+	limit time.Duration
+	err   error
+}
+
+func (e *timedOutError) Error() string {
+	return fmt.Sprintf("the call timed out after %s. Pass a longer --timeout to give it more time: %v", e.limit, e.err)
+}
+
+func (e *timedOutError) Unwrap() error { return e.err }
 
 // LockDir is the folder for lock files: TMPDIR, else the temp folder of the OS.
 func (f *Factory) LockDir() string {

@@ -125,6 +125,27 @@ func (p *gcePart) Power(ctx context.Context, inst job.Instance, a job.Action, wa
 	}}, nil
 }
 
+func (p *gcePart) ExplainPower(inst job.Instance, a job.Action, wait bool) ([]job.Step, error) {
+	c, err := p.a.gcloud(p.f).PowerCmd(string(a), inst.Name, inst.Zone, wait)
+	if err != nil {
+		return nil, err
+	}
+	return []job.Step{app.CmdStep(c)}, nil
+}
+
+func (p *gcePart) ExplainList(job.ListFilter) ([]job.Step, error) {
+	return []job.Step{app.CmdStep(p.a.gcloud(p.f).ListCmd(p.f.zone))}, nil
+}
+
+// ExplainFind takes the name as it is when --zone is set, as Find does: the
+// name and the zone are all that gcloud needs.
+func (p *gcePart) ExplainFind(ref string) (job.Instance, bool) {
+	if ref == "" || p.f.zone == "" {
+		return job.Instance{}, false
+	}
+	return job.Instance{Cloud: cloudKey, Name: ref, Zone: p.f.zone}, true
+}
+
 // Waits says if the command waited. gcloud always waits for a restart (a hard
 // reset), so the result must say waited even without --wait.
 func (p *gcePart) Waits(a job.Action, wait bool) bool { return gcp.PowerWaits(string(a), wait) }

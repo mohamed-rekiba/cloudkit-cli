@@ -81,9 +81,12 @@ The protocol is the file `internal/plugin/proto/ck/cloud/v1/cloud.proto`: one gR
 | Forwarder | `Destination`, `ForwardCommand`, `Login` |
 | SSH | `CheckHost`, `CheckCredentials`, `LookupIP`, `Addresses`, `PushKey`, `KeyFile` |
 | Hoster | `DefaultHost`, `DefaultUser`, `HostPlan` |
+| Explainer | `ExplainPower`, `ExplainList`, `ExplainFind` |
 | Preparer (optional) | `Script`, `Prepare`, `RunSetup` |
 | Proxier (optional) | `Proxy`, `CheckProxy` |
 | Checks of `ck doctor` | `HostNameProblem` |
+
+The Explainer calls tell `--explain` what a job would do, and make no cloud call. The Explainer is a core part, so every plugin serves them. When `ExplainFind` gives no instance, `ck` looks the instance up.
 
 A plugin reads its own environment, which it inherits from `ck`. No method gets `getenv` as an argument.
 
@@ -135,7 +138,7 @@ The error shows in the command that you ran, and as a row of `ck doctor`. `ck pl
 
 ## Write a plugin
 
-A plugin is a Go program with a `main` that calls `plugin.Serve`. The cloud that it passes is a `job.Parts`: the required parts `Info`, `Finder`, `Power`, `Shell`, `Forwarder`, `SSH`, and `Hoster`, and the optional parts `Preparer`, `Proxier`, and `Flagger`. `Serve` finds the optional parts with a type assertion, and `Describe` tells `ck` which ones the plugin has.
+A plugin is a Go program with a `main` that calls `plugin.Serve`. The cloud that it passes is a `job.Parts`: the required parts `Info`, `Finder`, `Power`, `Shell`, `Forwarder`, `SSH`, `Hoster`, and `Explainer`, and the optional parts `Preparer`, `Proxier`, and `Flagger`. `Serve` finds the optional parts with a type assertion, and `Describe` tells `ck` which ones the plugin has.
 
 ```go
 package main

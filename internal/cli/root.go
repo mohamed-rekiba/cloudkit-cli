@@ -72,6 +72,7 @@ type env struct {
 // error handler of fang is empty for that reason.
 func Execute(ctx context.Context, deps Deps, args []string) int {
 	root, a := newRootCmd(deps)
+	args = app.RewriteBarePicks(root, args)
 	root.SetArgs(args)
 	if !deps.Color && deps.Stdout != nil {
 		// fang asks the writer if it is a terminal, and a writer that is not a
@@ -140,8 +141,13 @@ func newRootCmd(deps Deps) (*cobra.Command, *env) {
 		a.cloudCmds = append(a.cloudCmds, c.Command())
 	}
 	app.AddGroup(root, "Clouds", a.cloudCmds...)
-	app.AddGroup(root, "Files", newSyncCmd(a))
-	app.AddGroup(root, "Tools", newDoctorCmd(a), newPluginCmd(a), newUpdateCmd(a), newVersionCmd(a), newShellCmd(a))
+	app.AddGroup(root, "Files", app.MarkExplainAll(app.ExplainShows, newSyncCmd(a))...)
+	// version only prints, so it runs under --explain.
+	version := newVersionCmd(a)
+	app.MarkExplain(version, app.ExplainRuns)
+	doctor, update := newDoctorCmd(a), newUpdateCmd(a)
+	app.MarkExplainAll(app.ExplainShows, doctor, update)
+	app.AddGroup(root, "Tools", doctor, newPluginCmd(a), update, version, newShellCmd(a))
 	// Cobra adds help and completion on its own, outside any group. Put them with the tools.
 	root.SetHelpCommandGroupID(app.GroupID("Tools"))
 	root.SetCompletionCommandGroupID(app.GroupID("Tools"))

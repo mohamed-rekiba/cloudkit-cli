@@ -222,6 +222,44 @@ func (c *client) HostNameProblem(name string) string {
 	return r.GetProblem()
 }
 
+func (c *client) ExplainPower(inst job.Instance, a job.Action, wait bool) ([]job.Step, error) {
+	ctx, cancel := short()
+	defer cancel()
+	r, err := call(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainResponse, error) {
+		return rpc.ExplainPower(ctx, &cloudv1.ExplainPowerRequest{Instance: instanceToPB(inst), Action: string(a), Wait: wait})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return stepsFromPB(r.GetSteps()), nil
+}
+
+func (c *client) ExplainList(f job.ListFilter) ([]job.Step, error) {
+	ctx, cancel := short()
+	defer cancel()
+	r, err := call(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainResponse, error) {
+		return rpc.ExplainList(ctx, &cloudv1.ExplainListRequest{State: f.State, Opts: valuesToPB(f.Opts)})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return stepsFromPB(r.GetSteps()), nil
+}
+
+// ExplainFind only saves a lookup. Any failure gives false, so the builder
+// looks the instance up.
+func (c *client) ExplainFind(ref string) (job.Instance, bool) {
+	ctx, cancel := short()
+	defer cancel()
+	r, err := call(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainFindResponse, error) {
+		return rpc.ExplainFind(ctx, &cloudv1.ExplainFindRequest{Ref: ref})
+	})
+	if err != nil || !r.GetEnough() {
+		return job.Instance{}, false
+	}
+	return instanceFromPB(r.GetInstance()), true
+}
+
 // preparerPart adds job.Preparer to a client whose plugin has that part.
 type preparerPart struct{ c *client }
 

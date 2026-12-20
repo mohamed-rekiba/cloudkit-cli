@@ -249,7 +249,7 @@ func TestDetectOnASymlinkedRCDoesNotWrite(t *testing.T) {
 		t.Fatalf("Symlink = false for %s", p.Target)
 	}
 
-	if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{Version: "1.2.3"}), false); err != nil {
+	if err := p.Apply(t.Context(), Content(Zsh, ContentOptions{Version: "1.2.3"})); err != nil {
 		t.Fatal(err)
 	}
 
@@ -408,10 +408,10 @@ func TestLineOnWindowsHoldsForwardSlashes(t *testing.T) {
 	}
 }
 
-func apply(t *testing.T, w *world, shell, rc string, removeLegacy bool) Plan {
+func apply(t *testing.T, w *world, shell, rc string) Plan {
 	t.Helper()
 	p := w.detect(shell, rc)
-	if err := p.Apply(t.Context(), Content(shell, ContentOptions{Version: "1.2.3"}), removeLegacy); err != nil {
+	if err := p.Apply(t.Context(), Content(shell, ContentOptions{Version: "1.2.3"})); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	return p
@@ -422,8 +422,8 @@ func TestInstallTwiceGivesOneBlock(t *testing.T) {
 	w := newWorld(t, "linux")
 	w.write(".zshrc", "export A=1\n")
 
-	apply(t, w, Zsh, "", false)
-	p := apply(t, w, Zsh, "", false)
+	apply(t, w, Zsh, "")
+	p := apply(t, w, Zsh, "")
 
 	got := w.read(w.path(".zshrc"))
 	if n := strings.Count(got, MarkerStart); n != 1 {
@@ -440,10 +440,10 @@ func TestInstallTwiceGivesOneBlock(t *testing.T) {
 func TestInstallKeepsTheBlockWhereItIs(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, "linux")
-	apply(t, w, Zsh, "", false) // makes a block in .zshrc, which the test then moves
+	apply(t, w, Zsh, "") // makes a block in .zshrc, which the test then moves
 	w.env["ZSH_CUSTOM"] = w.path("omz-custom")
 
-	p := apply(t, w, Zsh, "", false)
+	p := apply(t, w, Zsh, "")
 
 	if p.Target != w.path(".zshrc") {
 		t.Errorf("Target = %q, want the block kept in .zshrc", p.Target)
@@ -456,84 +456,16 @@ func TestInstallKeepsTheBlockWhereItIs(t *testing.T) {
 func TestInstallWithRCMovesTheBlock(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, "linux")
-	apply(t, w, Zsh, "", false)
+	apply(t, w, Zsh, "")
 	rc := w.path("elsewhere", "rc")
 
-	apply(t, w, Zsh, rc, false)
+	apply(t, w, Zsh, rc)
 
 	if strings.Contains(w.read(w.path(".zshrc")), MarkerStart) {
 		t.Error(".zshrc still has the block")
 	}
 	if !strings.Contains(w.read(rc), MarkerStart) {
 		t.Error("the new rc file has no block")
-	}
-}
-
-func TestInstallReplacesTheOldEvalLine(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		goos  string
-		shell string
-		rc    string
-		line  string
-	}{
-		{"zsh", "linux", Zsh, ".zshrc", `eval "$(ck shell-init)"`},
-		{"bash with a shell name and a flag", "linux", Bash, ".bashrc", `eval "$(ck shell-init bash --aliases)"`},
-		{"PowerShell", "linux", PowerShell, "ps/profile.ps1", `ck shell-init powershell | Out-String | Invoke-Expression`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			w := newWorld(t, tt.goos)
-			if tt.shell == PowerShell {
-				w.ps = w.path(tt.rc)
-			}
-			w.write(tt.rc, "export A=1\n"+tt.line+"\n# the old line was: ck shell-init\nexport B=2\n")
-			p := w.detect(tt.shell, "")
-			if len(p.Legacy) != 1 || p.Legacy[0].Text != tt.line {
-				t.Fatalf("Legacy = %+v, want the old line found once", p.Legacy)
-			}
-
-			if err := p.Apply(t.Context(), Content(tt.shell, ContentOptions{Version: "1.2.3"}), true); err != nil {
-				t.Fatal(err)
-			}
-
-			got := w.read(w.path(tt.rc))
-			if strings.Contains(got, tt.line) {
-				t.Errorf("the old line is still there:\n%s", got)
-			}
-			if !strings.Contains(got, "export A=1\n") || !strings.Contains(got, "export B=2\n") || !strings.Contains(got, "# the old line was") {
-				t.Errorf("other lines changed:\n%s", got)
-			}
-			if !strings.Contains(got, MarkerStart) {
-				t.Errorf("no block:\n%s", got)
-			}
-		})
-	}
-}
-
-func TestInstallKeepsTheOldEvalLineWhenNotAsked(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t, "linux")
-	w.write(".zshrc", "eval \"$(ck shell-init)\"\n")
-
-	apply(t, w, Zsh, "", false)
-
-	if !strings.Contains(w.read(w.path(".zshrc")), "ck shell-init") {
-		t.Error("the old line went away without a yes")
-	}
-}
-
-func TestInstallFindsTheOldLineInTheRCWhenTheTargetIsAFolder(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t, "linux")
-	w.write(".zshrc", "for f in ~/.zshrc.d/*; do source $f; done\neval \"$(ck shell-init)\"\n")
-
-	p := w.detect(Zsh, "")
-
-	if len(p.Legacy) != 1 || p.Legacy[0].Path != w.path(".zshrc") {
-		t.Errorf("Legacy = %+v, want the line in .zshrc", p.Legacy)
 	}
 }
 
@@ -554,7 +486,7 @@ func TestInstallInADropInFolderLeavesTheStartupFileAlone(t *testing.T) {
 			w := newWorld(t, "linux")
 			tt.setup(w)
 
-			p := apply(t, w, Zsh, "", false)
+			p := apply(t, w, Zsh, "")
 
 			switch {
 			case tt.rc == "" && w.exists(w.path(".zshrc")):
@@ -592,7 +524,7 @@ func TestInstallOverTheOldFunctionReplacesItAndKeepsTheLine(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, "linux")
 	w.write(".zshrc", "export A=1\n")
-	p := apply(t, w, Zsh, "", false)
+	p := apply(t, w, Zsh, "")
 	w.write(".config/cloudkit/shell/ck.zsh", oldFileWithTheFunction)
 	rcBefore := w.read(w.path(".zshrc"))
 
@@ -636,7 +568,7 @@ func TestInstallWritesTheShellFile(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, "linux")
 
-	p := apply(t, w, Zsh, "", false)
+	p := apply(t, w, Zsh, "")
 
 	if got := w.read(p.ShellFile); !strings.Contains(got, "CK_SHELL_VERSION='1.2.3'") {
 		t.Errorf("shell file lacks the version:\n%s", got)
@@ -649,7 +581,7 @@ func TestInstallFailsOnAnUnclosedBlock(t *testing.T) {
 	w.write(".zshrc", MarkerStart+"\nsome text\n")
 	p, err := Detect(t.Context(), w.Env(), Zsh, "")
 	if err == nil {
-		err = p.Apply(t.Context(), "x", false)
+		err = p.Apply(t.Context(), "x")
 	}
 	if err == nil || !strings.Contains(err.Error(), "no end marker") {
 		t.Errorf("err = %v, want a message about the missing end marker", err)
@@ -677,7 +609,7 @@ func TestUninstallLeavesNoMarker(t *testing.T) {
 			if w.exists(w.path(tt.rc)) {
 				orig = w.read(w.path(tt.rc))
 			}
-			p := apply(t, w, Zsh, "", false)
+			p := apply(t, w, Zsh, "")
 
 			r, err := FindInstalled(t.Context(), w.Env(), Zsh, "")
 			if err != nil {
@@ -743,7 +675,7 @@ func TestUninstallDoesNotEditASymlink(t *testing.T) {
 func TestPrintChangesNothing(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, "linux")
-	w.write(".zshrc", "eval \"$(ck shell-init)\"\n")
+	w.write(".zshrc", "export A=1\n")
 	before := w.read(w.path(".zshrc"))
 
 	p := w.detect(Zsh, "")
@@ -752,7 +684,7 @@ func TestPrintChangesNothing(t *testing.T) {
 	if w.read(w.path(".zshrc")) != before || w.exists(p.ShellFile) {
 		t.Error("Detect or Summary wrote a file")
 	}
-	for _, want := range []string{p.Target, p.ShellFile, p.Line, "ck shell-init"} {
+	for _, want := range []string{p.Target, p.ShellFile, p.Line} {
 		if !strings.Contains(s, want) {
 			t.Errorf("summary lacks %q:\n%s", want, s)
 		}
@@ -1065,7 +997,7 @@ func TestCheckRows(t *testing.T) {
 				w.env[k] = v
 			}
 			if tt.block {
-				apply(t, w, Zsh, "", false)
+				apply(t, w, Zsh, "")
 			}
 
 			rows := Check(t.Context(), w.Env(), "1.2.3", testCompletion)

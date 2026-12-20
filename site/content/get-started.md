@@ -78,7 +78,8 @@ Each terminal keeps its own session. A switch in one terminal leaves the others 
 
 ## Next steps
 
-- [Sessions and terminals](guides/sessions.md): switch profiles, change the region, and log out.
-- [SSH, tunnels, and port forwards](guides/tunnels.md): reach an instance or a database.
-- [Sync files](guides/sync.md): copy files to an instance, or between clouds.
-- [Commands](commands.md): every command, with one example.
+- [Sessions and terminals](concepts/sessions.md): switch profiles, change the region, and log out.
+- Port forward on [AWS](aws/port-forward.md) or [Google Cloud](gcp/port-forward.md): reach a port on an instance, or a database behind it.
+- Tunnel on [AWS](aws/tunnel.md) or [Google Cloud](gcp/tunnel.md): reach a port on your machine from an instance.
+- [Sync between clouds](sync-between-clouds.md): copy files to an instance, or between two instances.
+- [Reference](reference.md): the commands of `ck` and the global flags. Each cloud has its own command reference.

@@ -78,23 +78,29 @@ func (c *Client) syncDirect(ctx context.Context, o SyncOptions, src, dst *end) e
 	if !osUser.MatchString(dst.host.User) {
 		return fmt.Errorf("the SSH host entry %q has no usable user (got %q). Set User in the entry", dst.alias, dst.host.User)
 	}
-	err = c.UI.Wait(ctx, "Checking from "+src.alias+" that port 22 of "+dst.alias+" answers", func(ctx context.Context, p *ui.Progress) error {
-		p.Result("Checked from " + src.alias + " that port 22 of " + dst.alias + " answers  " + addr)
-		return c.checkPort(ctx, src, dst, addr)
-	})
-	if err != nil {
-		return err
+	// The address is a word of the command, so it is looked up above even under
+	// --explain. The port and the agent checks only say yes or no.
+	if c.Explain == nil {
+		err = c.UI.Wait(ctx, "Checking from "+src.alias+" that port 22 of "+dst.alias+" answers", func(ctx context.Context, p *ui.Progress) error {
+			p.Result("Checked from " + src.alias + " that port 22 of " + dst.alias + " answers  " + addr)
+			return c.checkPort(ctx, src, dst, addr)
+		})
+		if err != nil {
+			return err
+		}
 	}
 	keyPath, pub, err := c.publicKey(ctx, dst)
 	if err != nil {
 		return err
 	}
-	err = c.UI.Wait(ctx, "Checking the ssh-agent", func(ctx context.Context, p *ui.Progress) error {
-		p.Result("Checked the ssh-agent  it holds the key for " + dst.alias)
-		return c.checkAgent(ctx, keyPath, pub)
-	})
-	if err != nil {
-		return err
+	if c.Explain == nil {
+		err = c.UI.Wait(ctx, "Checking the ssh-agent", func(ctx context.Context, p *ui.Progress) error {
+			p.Result("Checked the ssh-agent  it holds the key for " + dst.alias)
+			return c.checkAgent(ctx, keyPath, pub)
+		})
+		if err != nil {
+			return err
+		}
 	}
 
 	if !rail {
@@ -104,19 +110,11 @@ func (c *Client) syncDirect(ctx context.Context, o SyncOptions, src, dst *end) e
 	}
 	c.UI.Warn("the forwarded ssh-agent is open to root on %s while the sync runs.", src.alias)
 	to := dst.host.User + "@" + bracket(addr) + ":" + remoteDir(dst.path)
-	flags := rsyncArgsWith(o, innerSSH, "", "")
-	flags = flags[:len(flags)-2] // drop the two empty paths. The command line adds the real ones.
-	if rail {
-		flags = append([]string{"--stats"}, flags...)
+	if c.Explain != nil {
+		c.UI.Info("Before each try, the cloud of %s gets the public key of %s", dst.alias, keyPath)
+		return c.Explain(run.Cmd{Name: "ssh", Args: directArgs(o, src, to, false)})
 	}
-	quoted := make([]string, 0, len(flags)+3)
-	quoted = append(quoted, "rsync")
-	for _, f := range flags {
-		quoted = append(quoted, run.Quote(f))
-	}
-	quoted = append(quoted, quoteSource(remoteDir(src.path)), run.Quote(to))
-	args := append([]string{"-A"}, sshOptions...)
-	args = append(args, "-o", connectTimeout, src.alias, strings.Join(quoted, " "))
+	args := directArgs(o, src, to, rail)
 
 	push := func(ctx context.Context) error {
 		// EC2 Instance Connect keeps a pushed key for 60 seconds. A new try
@@ -146,6 +144,24 @@ func (c *Client) syncDirect(ctx context.Context, o SyncOptions, src, dst *end) e
 			return c.Runner.Run(ctx, run.Cmd{Name: "ssh", Args: args, Stdout: c.UI.Err, Stderr: c.UI.Err})
 		},
 	})
+}
+
+// directArgs are the ssh arguments that run rsync on A with to on B as the
+// destination. stats adds --stats, which the rail reads for its done line.
+func directArgs(o SyncOptions, src *end, to string, stats bool) []string {
+	flags := rsyncArgsWith(o, innerSSH, "", "")
+	flags = flags[:len(flags)-2] // drop the two empty paths. The command line adds the real ones.
+	if stats {
+		flags = append([]string{"--stats"}, flags...)
+	}
+	quoted := make([]string, 0, len(flags)+3)
+	quoted = append(quoted, "rsync")
+	for _, f := range flags {
+		quoted = append(quoted, run.Quote(f))
+	}
+	quoted = append(quoted, quoteSource(remoteDir(src.path)), run.Quote(to))
+	args := append([]string{"-A"}, sshOptions...)
+	return append(args, "-o", connectTimeout, src.alias, strings.Join(quoted, " "))
 }
 
 // addressOf finds the address of B for via, and checks that it is an IP. The
