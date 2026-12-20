@@ -1,0 +1,81 @@
+{
+ "title": "How a port forward reaches a database or a cache",
+ "desc": "ck first looks up the endpoint of the RDS database or the ElastiCache cache. Then it opens an SSM session to the EC2 instance. Traffic from a local port goes through the session and the instance to the database or the cache.",
+ "heading": "A local port to a database",
+ "names": {
+  "you": "Your laptop",
+  "server": "AWS"
+ },
+ "nodes": [
+  {
+   "id": "app",
+   "text": "Your client\nlocalhost:15432",
+   "col": 0,
+   "row": 0,
+   "shape": "laptop",
+   "kind": "you"
+  },
+  {
+   "id": "lookup",
+   "text": "Lookup\nck reads the endpoint",
+   "col": 0,
+   "row": 1,
+   "shape": "process",
+   "kind": "you"
+  },
+  {
+   "id": "ssm",
+   "text": "SSM session\nOpened by ck",
+   "col": 1,
+   "row": 1,
+   "shape": "aws-systems-manager"
+  },
+  {
+   "id": "ec2",
+   "text": "EC2 instance\nThe way in",
+   "col": 2,
+   "row": 1,
+   "shape": "aws-ec2"
+  },
+  {
+   "id": "db",
+   "text": "Database or cache\nRDS, ElastiCache, or --host",
+   "col": 3,
+   "row": 1,
+   "shape": "aws-rds"
+  }
+ ],
+ "edges": [
+  {
+   "from": "app",
+   "to": "lookup",
+   "label": "1 --rds or --cache"
+  },
+  {
+   "from": "lookup",
+   "to": "ssm",
+   "label": "2 endpoint"
+  },
+  {
+   "from": "ssm",
+   "to": "ec2",
+   "label": "3 session"
+  },
+  {
+   "from": "ec2",
+   "to": "db",
+   "label": "4 port"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Your AWS account",
+   "nodes": [
+    "ssm",
+    "ec2",
+    "db"
+   ],
+   "kind": "server"
+  }
+ ]
+}

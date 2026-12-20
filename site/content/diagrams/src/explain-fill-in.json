@@ -1,0 +1,17 @@
+{
+ "title": "The fill-in rule of --explain",
+ "desc": "With --explain, ck asks if you gave every part of the command. If you did, it prints the native command and makes no call. If a part is missing, one lookup in the cloud fills it in, and then ck prints the native command.",
+ "names": {"you": "You", "server": "Cloud Kit", "check": "Cloud Kit asks"},
+ "nodes": [
+  {"id": "run", "text": "You add --explain\nThe command changes nothing", "col": 0, "row": 0, "kind": "you", "shape": "terminal"},
+  {"id": "q", "text": "Is every part\ngiven?", "col": 1, "row": 0, "kind": "check", "shape": "decision"},
+  {"id": "print", "text": "Print the native command\nNo call to the cloud", "col": 2, "row": 0, "kind": "server", "shape": "terminal"},
+  {"id": "look", "text": "A lookup fills the part\nOne call to the cloud", "col": 1, "row": 1, "kind": "server", "shape": "process"}
+ ],
+ "edges": [
+  {"from": "run", "to": "q"},
+  {"from": "q", "to": "print", "label": "yes", "tone": "pass"},
+  {"from": "q", "to": "look", "label": "no", "tone": "fail"},
+  {"from": "look", "to": "print", "label": "then print", "route": "hv"}
+ ]
+}

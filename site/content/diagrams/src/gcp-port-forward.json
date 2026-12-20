@@ -1,0 +1,20 @@
+{
+ "title": "A port forward to a GCE instance over IAP",
+ "desc": "Your app connects to a local port on your machine. ck runs gcloud, which opens a connection through IAP to a port on the GCE instance. The instance needs no public IP.",
+ "heading": "A port forward over IAP",
+ "names": {"you": "Your machine", "server": "Google Cloud"},
+ "nodes": [
+  {"id": "app", "text": "Your app\nlocalhost:15432", "col": 0, "row": 0, "shape": "laptop", "kind": "you"},
+  {"id": "gcloud", "text": "gcloud\nKept up by ck", "col": 1, "row": 0, "shape": "process", "kind": "you"},
+  {"id": "iap", "text": "IAP\nChecks your rights", "col": 2, "row": 0, "shape": "shield", "kind": "server"},
+  {"id": "vm", "text": "GCE instance\nPort 5432", "col": 3, "row": 0, "shape": "virtual-machine", "kind": "server"}
+ ],
+ "edges": [
+  {"from": "app", "to": "gcloud", "label": "1 local port"},
+  {"from": "gcloud", "to": "iap", "label": "2 IAP tunnel"},
+  {"from": "iap", "to": "vm", "label": "3 remote port"}
+ ],
+ "groups": [
+  {"label": "Google Cloud", "nodes": ["iap", "vm"], "kind": "server"}
+ ]
+}
