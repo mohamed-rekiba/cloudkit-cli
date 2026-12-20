@@ -18,11 +18,10 @@ accepted
 
   bash and PowerShell get the same form with their own file and words. The block that `install` prints for a file that it does not edit is the same block.
 - **Added once.** Before it adds the line, `install` looks for a line that loads the shell file, in the target and in the other startup files of the shell: `source` or `.`, with or without the `[ -f ... ] &&` guard, and with `$HOME`, `~`, or the full path. It skips comment lines. The markers do not count: a line with no markers, added by hand, counts too. When it finds one, it adds nothing and says where the line is.
-- **An older block.** A block between `# >>> ck >>>` and `# <<< ck <<<` becomes the block above, with the same yes.
 - **A linked file.** `install` follows the whole chain of links to the real file. It asks only when the real file is a regular file that the user can write, and the path is not under `/nix/store`. The question names the link and the real file, and the default answer is no.
 - With yes, `install` writes the real file through a temp file in its folder and a rename. The link stays a link.
 - With no, with no terminal, or when the real file does not qualify, `install` writes the shell file, prints the block to add to the source of the dotfiles, and exits 0. The message says why it did not edit the file: a link that points nowhere, a file that the user cannot write, or a file that a tool such as Nix builds.
-- `ck shell uninstall` finds the line by the same match. It removes the block with its markers, a line with no markers, and any older block. A linked file gets the same question.
+- `ck shell uninstall` finds the line by the same match. It removes the block with its markers and a line with no markers. A linked file gets the same question.
 
 ## Why
 

@@ -110,10 +110,10 @@ const offerDeclinedFile = "shell-offer-declined"
 // prints the hint.
 func (s *Sessions) ShellHint(ctx context.Context, u *ui.UI) error {
 	f := s.f
-	// CK_SHELL is set, so a hook loaded, but its shell file is too old for this
-	// command. Another offer to load the hook would not help.
+	// CK_SHELL is set, so the shell file loaded, but CK_SHELL_PID is not, so the
+	// prompt hook did not. An offer to install would not help.
 	if f.Getenv("CK_SHELL") != "" {
-		u.Info("The shell is unchanged. This shell loaded an older shell file. Run `%s`, then open a new shell.", ShellInstallHint)
+		u.Info("The shell is unchanged. This shell loaded ck without its prompt hook. Run `%s`, then open a new shell.", ShellInstallHint)
 		return nil
 	}
 	hint := func() error {

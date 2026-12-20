@@ -10,7 +10,7 @@ A session command that runs in a shell with no prompt hook offers to run `ck she
 
 - **What it asks.** "Load ck in your shell now?" The question names the startup file that `install` would change. The default answer is no.
 - **When.** The command saved nothing, because `CK_SHELL_PID` is not set. The offer comes after the note "The shell is unchanged".
-- **When not.** It does not ask with `--export`, with no terminal, or in a shell that set `CK_SHELL` but not `CK_SHELL_PID`, which means an older shell file. It does not ask when the shell has no known startup file or when the startup file is a link that `install` does not edit. In each case the command prints the hint `ck shell install` and nothing else.
+- **When not.** It does not ask with `--export`, with no terminal, or in a shell that set `CK_SHELL` but not `CK_SHELL_PID`, which means that ck loaded without its prompt hook. It does not ask when the shell has no known startup file or when the startup file is a link that `install` does not edit. In each case the command prints the hint `ck shell install` and nothing else.
 - **A yes.** `ck` runs the same steps as `ck shell install`. It then says how to load the file in the open shell, and to run the command again as `ck`.
 - **A no.** `ck` writes the file `shell-offer-declined` in the cache folder, `$XDG_CACHE_HOME/cloudkit` or else `~/.cache/cloudkit`. It prints the hint. While the file exists, `ck` does not ask again. To get the offer again, the user deletes the file.
 - A no and a hint exit 0. A failed write of the declined file is not an error. A failed install is an error.
@@ -27,7 +27,7 @@ A session command that runs in a shell with no prompt hook offers to run `ck she
 - A second path to the install: `ck shell install` and the offer share the steps, but the offer adds the code in `internal/cli/shell_offer.go` and the file `shell-offer-declined`.
 - A session command can ask a question. A script that runs it in a terminal can stop at the question. `--export` and a run with no terminal never ask.
 - The answer no is kept for the machine, not for the terminal, and it has no expiry.
-- The offer needs a test for each branch: the terminal, the declined file, the older shell file, and the link.
+- The offer needs a test for each branch: the terminal, the declined file, the shell with no prompt hook, and the link.
 
 ## Where
 

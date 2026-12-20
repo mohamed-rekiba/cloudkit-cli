@@ -157,7 +157,7 @@ func Check(ctx context.Context, env Env, version string, completion func(shell s
 	case pid != "":
 		rows = append(rows, CheckResult{Name: "hook", Result: ui.ResultOK, Detail: "prompt hook loaded, shell pid " + pid})
 	default:
-		r := CheckResult{Name: "hook", Result: ui.ResultWarn, Detail: "this shell has no prompt hook: it loaded an older file, so a session command cannot change it. " + hint + ", then open a new shell"}
+		r := CheckResult{Name: "hook", Result: ui.ResultWarn, Detail: "this shell has no prompt hook, so a session command cannot change it. " + hint + ", then open a new shell"}
 		r.FixDesc, r.Fix = fix("write the shell file again, with the prompt hook")
 		rows = append(rows, r)
 	}

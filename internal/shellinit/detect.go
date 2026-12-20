@@ -345,7 +345,7 @@ func Detect(ctx context.Context, env Env, shell, rc string) (Plan, error) {
 	}
 	var marked, bare []fileScan
 	for _, sc := range scans {
-		if sc.Block || sc.Old {
+		if sc.Block {
 			marked = append(marked, sc)
 		} else {
 			bare = append(bare, sc)
@@ -374,8 +374,8 @@ func Detect(ctx context.Context, env Env, shell, rc string) (Plan, error) {
 	}
 	for _, sc := range scans {
 		if sc.Path == p.Target {
-			p.Present, p.OldBlock = sc.Block, sc.Old
-			p.Loaded = !sc.Block && !sc.Old && len(sc.Bare) > 0
+			p.Present = sc.Block
+			p.Loaded = !sc.Block && len(sc.Bare) > 0
 		}
 	}
 	if link, li := linkOf(p.Target, shell, env.nixStore()); link != "" {
@@ -395,8 +395,7 @@ func Detect(ctx context.Context, env Env, shell, rc string) (Plan, error) {
 		p.Changes = updated != old
 	}
 	p.DropIn = filepath.Base(p.Target) == f.dropInName()
-	p.Legacy, err = f.legacy(p.Target)
-	return p, err
+	return p, nil
 }
 
 // chooseTarget picks a target when no file has the line yet. The order is:

@@ -27,9 +27,6 @@ func (a *env) offerShell(ctx context.Context, u *ui.UI, remember func(), hint fu
 	if plan.Loaded {
 		question = fmt.Sprintf("Load ck in your shell now? A line in %s loads it already, so ck only writes the shell file.", plan.Target)
 	}
-	if plan.HasLegacy() {
-		question = fmt.Sprintf("Load ck in your shell now? It adds a line to %s, and removes the old shell-init line.", plan.Target)
-	}
 	yes, err := u.Ask(ctx, question, false)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -42,7 +39,7 @@ func (a *env) offerShell(ctx context.Context, u *ui.UI, remember func(), hint fu
 		u.Info("The shell is unchanged. Run `%s` any time to load ck.", app.ShellInstallHint)
 		return nil
 	}
-	if err := a.applyShellInstall(ctx, u, plan, shell, a.installOptions("", false, plan.HasLegacy())); err != nil {
+	if err := a.applyShellInstall(ctx, u, plan, shell, a.installOptions("", false)); err != nil {
 		return err
 	}
 	u.Info("Open a new shell, or run: %s", loadCommand(shell, plan.ShellFile))

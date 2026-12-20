@@ -86,7 +86,7 @@ The protocol is the file `internal/plugin/proto/ck/cloud/v1/cloud.proto`: one gR
 | Proxier (optional) | `Proxy`, `CheckProxy` |
 | Checks of `ck doctor` | `HostNameProblem` |
 
-The Explainer calls tell `--explain` what a job would do, and make no cloud call. A plugin built before them answers `Unimplemented`. Then `ck` refuses to explain a power change or `ls` and says to update the plugin, and it looks the instance up in place of `ExplainFind`.
+The Explainer calls tell `--explain` what a job would do, and make no cloud call. The Explainer is a core part, so every plugin serves them. When `ExplainFind` gives no instance, `ck` looks the instance up.
 
 A plugin reads its own environment, which it inherits from `ck`. No method gets `getenv` as an argument.
 

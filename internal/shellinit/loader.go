@@ -5,19 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
-)
-
-// oldMarkerStart and oldMarkerEnd are the markers of a block of an earlier
-// form. ck treats such a block as its own: Install replaces it with a block
-// between MarkerStart and MarkerEnd, and uninstall removes it.
-const (
-	// oldMarkerStart and oldMarkerEnd are the markers of a block of an earlier
-	// form. `ck` treats such a block as its own: Install replaces it with a block
-	// between MarkerStart and MarkerEnd, and uninstall removes it.
-	oldMarkerStart = "# >>> ck >>>"
-	oldMarkerEnd   = "# <<< ck <<<"
 )
 
 // span holds the index of the start line and of the end line of a block.
@@ -48,33 +36,26 @@ func spansOf(lines []string, start, end string) ([]span, error) {
 	return out, nil
 }
 
-// blocks holds the blocks of a text: the ones with MarkerStart and MarkerEnd,
-// the ones with the old markers, and both in the order of the file.
+// blocks holds the lines of a text and its blocks between MarkerStart and
+// MarkerEnd, in the order of the file.
 type blocks struct {
-	lines    []string
-	current  []span
-	old      []span
-	combined []span
+	lines []string
+	spans []span
 }
 
 // findBlocks splits text into lines and finds its blocks.
 func findBlocks(text string) (blocks, error) {
 	b := blocks{lines: strings.Split(text, "\n")}
 	var err error
-	if b.current, err = spansOf(b.lines, MarkerStart, MarkerEnd); err != nil {
+	if b.spans, err = spansOf(b.lines, MarkerStart, MarkerEnd); err != nil {
 		return blocks{}, err
 	}
-	if b.old, err = spansOf(b.lines, oldMarkerStart, oldMarkerEnd); err != nil {
-		return blocks{}, err
-	}
-	b.combined = append(append([]span{}, b.current...), b.old...)
-	sort.Slice(b.combined, func(i, j int) bool { return b.combined[i][0] < b.combined[j][0] })
 	return b, nil
 }
 
 // inside reports whether line i is in a block, markers included.
 func (b blocks) inside(i int) bool {
-	for _, s := range b.combined {
+	for _, s := range b.spans {
 		if i >= s[0] && i <= s[1] {
 			return true
 		}
@@ -85,16 +66,15 @@ func (b blocks) inside(i int) bool {
 // fileScan says how a startup file loads the shell file.
 type fileScan struct {
 	Path string
-	// Block is true for a block with MarkerStart and MarkerEnd. Old is true for
-	// a block with the old markers.
-	Block, Old bool
+	// Block is true for a block with MarkerStart and MarkerEnd.
+	Block bool
 	// Bare holds the lines (0-based) that load the shell file outside a block.
 	// The user wrote them.
 	Bare []int
 }
 
 // loads is true when the file loads the shell file in any form.
-func (s fileScan) loads() bool { return s.Block || s.Old || len(s.Bare) > 0 }
+func (s fileScan) loads() bool { return s.Block || len(s.Bare) > 0 }
 
 // scan reads a startup file. A missing file loads nothing.
 func (f finder) scan(path string) (fileScan, error) {
@@ -106,7 +86,7 @@ func (f finder) scan(path string) (fileScan, error) {
 	if err != nil {
 		return fileScan{}, fmt.Errorf("%s: %w", path, err)
 	}
-	s := fileScan{Path: path, Block: len(b.current) > 0, Old: len(b.old) > 0}
+	s := fileScan{Path: path, Block: len(b.spans) > 0}
 	re := f.loadRe()
 	for i, line := range b.lines {
 		if !isComment(line) && !b.inside(i) && re.MatchString(line) {
@@ -311,14 +291,13 @@ func inspectLinkedFolder(path, nixStore string) linkInfo {
 }
 
 // setBlock puts the block in the text, in place of the first block, or at the
-// end. Other blocks go away, the old markers too, so the text never ends with
-// two.
+// end. Other blocks go away, so the text never ends with two.
 func setBlock(text, block string) (string, error) {
 	b, err := findBlocks(text)
 	if err != nil {
 		return "", err
 	}
-	if len(b.combined) == 0 {
+	if len(b.spans) == 0 {
 		switch {
 		case strings.TrimSpace(text) == "":
 			return block, nil
@@ -329,7 +308,7 @@ func setBlock(text, block string) (string, error) {
 	}
 	var out []string
 	prev := 0
-	for n, r := range b.combined {
+	for n, r := range b.spans {
 		out = append(out, b.lines[prev:r[0]]...)
 		if n == 0 {
 			out = append(out, strings.Split(strings.TrimSuffix(block, "\n"), "\n")...)
@@ -350,7 +329,7 @@ func removeBlock(text string) (string, error) {
 	}
 	var out []string
 	prev := 0
-	for _, r := range b.combined {
+	for _, r := range b.spans {
 		keep := b.lines[prev:r[0]]
 		if n := len(keep); n > 0 && keep[n-1] == "" && (r[1]+1 >= len(b.lines) || b.lines[r[1]+1] == "") {
 			keep = keep[:n-1]

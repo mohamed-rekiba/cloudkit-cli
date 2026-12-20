@@ -296,7 +296,7 @@ When the lookup of `--rds` or `--cache` fails, the error says to pass `--host` a
 
 `--explain` with `--export` fails: the shell would run what `--explain` prints.
 
-A plugin cloud gives its own steps, the same as EC2 and GCE. A plugin built before `--explain` cannot: its `start`, `stop`, `restart`, and `ls` fail under `--explain` and say to update it.
+A plugin cloud gives its own steps, the same as EC2 and GCE.
 
 ## The reconnect loop
 

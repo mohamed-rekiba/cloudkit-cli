@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 
 	"google.golang.org/grpc/codes"
@@ -223,40 +222,14 @@ func (c *client) HostNameProblem(name string) string {
 	return r.GetProblem()
 }
 
-// errTooOld marks the answer of a plugin built before a call of the protocol.
-var errTooOld = errors.New("the plugin has no such call")
-
-// callNew is call for a method that an older plugin may lack. gRPC then says
-// Unimplemented, and callNew returns errTooOld.
-func callNew[T any](ctx context.Context, c caller, fn func(context.Context, cloudv1.CloudClient) (T, error)) (T, error) {
-	var out T
-	err := c.do(ctx, func(ctx context.Context, rpc cloudv1.CloudClient) error {
-		var err error
-		out, err = fn(ctx, rpc)
-		if status.Code(err) == codes.Unimplemented {
-			return errTooOld
-		}
-		return clean(err)
-	})
-	return out, err
-}
-
-// tooOld words errTooOld for the job, with the fix.
-func (c *client) tooOld(job string, err error) error {
-	if errors.Is(err, errTooOld) {
-		return fmt.Errorf("the plugin %s is too old to explain %s: update it, or run the command without --explain", c.info.Key, job)
-	}
-	return err
-}
-
 func (c *client) ExplainPower(inst job.Instance, a job.Action, wait bool) ([]job.Step, error) {
 	ctx, cancel := short()
 	defer cancel()
-	r, err := callNew(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainResponse, error) {
+	r, err := call(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainResponse, error) {
 		return rpc.ExplainPower(ctx, &cloudv1.ExplainPowerRequest{Instance: instanceToPB(inst), Action: string(a), Wait: wait})
 	})
 	if err != nil {
-		return nil, c.tooOld(string(a), err)
+		return nil, err
 	}
 	return stepsFromPB(r.GetSteps()), nil
 }
@@ -264,21 +237,21 @@ func (c *client) ExplainPower(inst job.Instance, a job.Action, wait bool) ([]job
 func (c *client) ExplainList(f job.ListFilter) ([]job.Step, error) {
 	ctx, cancel := short()
 	defer cancel()
-	r, err := callNew(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainResponse, error) {
+	r, err := call(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainResponse, error) {
 		return rpc.ExplainList(ctx, &cloudv1.ExplainListRequest{State: f.State, Opts: valuesToPB(f.Opts)})
 	})
 	if err != nil {
-		return nil, c.tooOld("ls", err)
+		return nil, err
 	}
 	return stepsFromPB(r.GetSteps()), nil
 }
 
-// ExplainFind only saves a lookup. Any failure, an old plugin too, gives
-// false, so the builder looks the instance up.
+// ExplainFind only saves a lookup. Any failure gives false, so the builder
+// looks the instance up.
 func (c *client) ExplainFind(ref string) (job.Instance, bool) {
 	ctx, cancel := short()
 	defer cancel()
-	r, err := callNew(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainFindResponse, error) {
+	r, err := call(ctx, c.c, func(ctx context.Context, rpc cloudv1.CloudClient) (*cloudv1.ExplainFindResponse, error) {
 		return rpc.ExplainFind(ctx, &cloudv1.ExplainFindRequest{Ref: ref})
 	})
 	if err != nil || !r.GetEnough() {
