@@ -114,8 +114,8 @@ Then compare the checksum of the file with `checksums.txt` of the release.
 A cask is a Homebrew recipe for a program that is already built. `goreleaser` writes the cask `cloudkit` and pushes it to `mohamed-rekiba/homebrew-tap`. The cask names the archives of Linux and macOS only. It does these things:
 
 - It depends on the cask `session-manager-plugin`.
+- On macOS, it removes the quarantine mark from `ck`, because Apple has not signed the binary. It does this before any other step, because the next step runs `ck`.
 - It installs the completion of `ck` for bash, zsh, and fish, from `ck completion`.
-- On macOS, it removes the quarantine mark from `ck`, because Apple has not signed the binary.
 - It tells the user to run `ck shell install`, because a cask cannot edit a startup file.
 
 Install it with:
