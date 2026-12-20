@@ -82,7 +82,7 @@ homebrew_casks:
       owner: mohamed-rekiba
       name: homebrew-tap
       # The release job gets this token from Octo STS. See docs/repo-settings.md.
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     homepage: https://github.com/mohamed-rekiba/cloudkit-cli
     description: One command for AWS and GCP sessions, instances, tunnels, and file syncs
     license: MIT
