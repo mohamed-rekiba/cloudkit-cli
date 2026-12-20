@@ -113,7 +113,7 @@ func newAWSCmd(a *env) *cobra.Command {
 	cmd.PersistentFlags().StringVar(&f.profile, "profile", "", "Profile (default: host entry or env)")
 	cmd.PersistentFlags().StringVar(&f.region, "region", "", "Region (default: host entry or env)")
 	a.completeAWSTargetFlags(cmd)
-	app.AddGroup(cmd, "Sessions", newAWSSessionCmd(a, f), newAWSSwitchCmd(a, f), newAWSLoginCmd(a, f), newAWSLogoutCmd(a), newAWSRegionCmd(a), newAWSWhoamiCmd(a, f))
+	app.AddGroup(cmd, "Sessions", app.MarkExplainAll(app.ExplainShows, newAWSSessionCmd(a, f), newAWSSwitchCmd(a, f), newAWSLoginCmd(a, f), newAWSLogoutCmd(a), newAWSRegionCmd(a), newAWSWhoamiCmd(a, f))...)
 	app.AddGroup(cmd, "Services", job.Instances(a.Factory, newEC2Part(a, f), &Cloud{a: a}), newECSCmd(a, f))
 	a.PassThrough.Add(cmd, awsPassThrough())
 	return cmd
@@ -128,5 +128,6 @@ func (a *env) awsCloud(f *awsFlags) *aws.Cloud {
 		Connect: a.connect,
 		Timeout: a.Timeout(),
 		Owns:    (&Cloud{a: a}).OwnsProxy,
+		NoLogin: a.G.Explain,
 	}
 }

@@ -133,3 +133,26 @@ func TestTheSessionFileDecidesWhetherCommandsRun(t *testing.T) {
 		})
 	}
 }
+
+// Explain prints the command and calls no check, so the guard lets it run: a
+// person can see the command before they start a session.
+func TestNoSessionLetsExplainRun(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"aws", "ssh", "--explain"}, {"--explain", "aws", "ls"}, {"aws", "stop", "--explain"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Parallel()
+			var called []string
+			var out, errOut bytes.Buffer
+			env := map[string]string{"CK_SHELL_PID": "4242", "CK_SHELL": "zsh", "XDG_STATE_HOME": t.TempDir()}
+			code := Execute(t.Context(), Deps{
+				Deps: app.Deps{Runner: &run.Fake{}, Stdout: &out, Stderr: &errOut, Getenv: func(k string) string { return env[k] }},
+				Clouds: func(f *app.Factory) []Cloud {
+					return []Cloud{guard(f, fakeCloud{called: &called})}
+				},
+			}, args)
+			if code != 0 || len(called) != 1 || strings.Contains(errOut.String(), "No session in this terminal.") {
+				t.Errorf("code %d, called %v, stderr %q: want the command to run", code, called, errOut.String())
+			}
+		})
+	}
+}

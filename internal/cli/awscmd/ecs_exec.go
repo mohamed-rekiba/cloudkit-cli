@@ -61,6 +61,17 @@ goes as one word for each argument, quoted for the shell of the container.`,
 			ctx := cmd.Context()
 			u := a.UI()
 			a.open(u, "ecs exec")
+			if a.G.Explain && taskID != "" && container != "" {
+				// The IDs fill in the command, so --explain needs no lookup.
+				cluster, _, err := a.localCluster(e, a.savedContext(f))
+				if err != nil {
+					return err
+				}
+				if cluster != "" {
+					t := ecsTarget{cluster: cluster, task: aws.Task{ID: taskID}, container: container}
+					return app.Explain(u, app.CmdStep(execCmd(f, t, args)))
+				}
+			}
 			api, err := a.awsAPI(ctx, f)
 			if err != nil {
 				return err
@@ -69,8 +80,11 @@ goes as one word for each argument, quoted for the shell of the container.`,
 			if err != nil {
 				return err
 			}
-			if err := aws.CheckExec(t.task, t.container, f.target()); err != nil {
-				return err
+			// The check only says yes or no, so --explain skips it.
+			if !a.G.Explain {
+				if err := aws.CheckExec(t.task, t.container, f.target()); err != nil {
+					return err
+				}
 			}
 			if err := run.Need(a.Runner(), run.SessionManagerPlugin); err != nil {
 				return err
@@ -78,20 +92,18 @@ goes as one word for each argument, quoted for the shell of the container.`,
 			if u.RailOpen() {
 				_ = u.Line(ui.MarkDone, fmt.Sprintf("Checked ECS Exec on the task %s, container %s", t.task.ID, t.container))
 			}
-			command, what := defaultExecCommand, "bash in "+t.container
+			what := "bash in " + t.container
 			if len(args) > 0 {
-				command, what = execCommand(args), "one command in "+t.container
+				what = "one command in " + t.container
 			}
 			// The tool draws on the terminal, so the rail must end first.
-			if u.RailOpen() {
+			if u.RailOpen() && !a.G.Explain {
 				_ = u.End(ui.MarkNote, "Running "+what+". Type exit to leave.", "")
 			}
-			return a.Runner().Run(ctx, run.Cmd{
-				Name: "aws",
-				Args: ssmArgs(f, "ecs", "execute-command", "--cluster", t.cluster, "--task", t.task.ID, "--container", t.container, "--interactive", "--command", command),
-				// Foreground gives the terminal to the session until it ends.
-				Stdin: u.In, Stdout: a.Deps.Stdout, Stderr: u.Err, Foreground: true,
-			})
+			c := execCmd(f, t, args)
+			// Foreground gives the terminal to the session until it ends.
+			c.Stdin, c.Stdout, c.Stderr, c.Foreground = u.In, a.Deps.Stdout, u.Err, true
+			return app.Act(ctx, a.Factory, u, c)
 		},
 	}
 	e.addCluster(cmd)
@@ -153,6 +165,13 @@ runs the fix.`,
 			target, err := aws.SSMTarget(t.task, t.container)
 			if err != nil {
 				return err
+			}
+			if a.G.Explain {
+				args, err := ssmForwardArgs(f, target, "", remote, local)
+				if err != nil {
+					return err
+				}
+				return app.Explain(u, app.Step{Tool: "aws", Args: args})
 			}
 			if err := aws.CheckExec(t.task, t.container, f.target()); err != nil {
 				return err
@@ -248,10 +267,10 @@ awslogs driver has no logs to read, and Cloud Kit says so.`,
 			// A log group can live in another region than the task.
 			target := &awsFlags{profile: f.profile, region: app.FirstOf(logs.Region, f.region)}
 			// The log lines print after the rail, so the rail must end first.
-			if u.RailOpen() {
+			if u.RailOpen() && !a.G.Explain {
 				_ = u.End(ui.MarkNone, "", "")
 			}
-			return a.Runner().Run(ctx, run.Cmd{
+			return app.Act(ctx, a.Factory, u, run.Cmd{
 				Name: "aws", Args: ssmArgs(target, args...),
 				Stdin: u.In, Stdout: a.Deps.Stdout, Stderr: u.Err, Foreground: true,
 			})
@@ -264,4 +283,13 @@ awslogs driver has no logs to read, and Cloud Kit says so.`,
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "follow the log until Ctrl+C")
 	job.MarkInteractive(cmd)
 	return cmd
+}
+
+// execCmd is the aws command of ecs exec for t. With no args it opens bash.
+func execCmd(f *awsFlags, t ecsTarget, args []string) run.Cmd {
+	command := defaultExecCommand
+	if len(args) > 0 {
+		command = execCommand(args)
+	}
+	return run.Cmd{Name: "aws", Args: ssmArgs(f, "ecs", "execute-command", "--cluster", t.cluster, "--task", t.task.ID, "--container", t.container, "--interactive", "--command", command)}
 }

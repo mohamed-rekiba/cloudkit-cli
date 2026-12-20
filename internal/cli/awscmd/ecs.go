@@ -22,16 +22,16 @@ and CK_ECS_SERVICE), the context that 'ecs use' saved for the AWS profile, the
 only choice, then a list. Without a terminal there is no list: the command
 fails and prints the choices.`,
 	}
-	app.AddGroup(cmd, "Browse",
+	app.AddGroup(cmd, "Browse", app.MarkExplainAll(app.ExplainShows,
 		newECSClustersCmd(a, f),
 		newECSServicesCmd(a, f),
 		newECSDescribeCmd(a, f),
 		newECSTasksCmd(a, f),
 		newECSTaskCmd(a, f),
 		newECSLogsCmd(a, f),
-	)
-	app.AddGroup(cmd, "Connect", newECSExecCmd(a, f), newECSPortForwardCmd(a, f))
-	app.AddGroup(cmd, "Change", newECSUseCmd(a, f), newECSStopCmd(a, f))
+	)...)
+	app.AddGroup(cmd, "Connect", app.MarkExplainAll(app.ExplainShows, newECSExecCmd(a, f), newECSPortForwardCmd(a, f))...)
+	app.AddGroup(cmd, "Change", app.MarkExplainAll(app.ExplainShows, newECSUseCmd(a, f), newECSStopCmd(a, f))...)
 	a.completeECS(cmd, f)
 	return app.Group(cmd)
 }
@@ -77,6 +77,13 @@ Without a terminal, or with -o json, it fails and names ck aws ecs clusters.`,
 					return err
 				}
 				c.Cluster = pick.Value
+			}
+			if a.G.Explain {
+				what := "the cluster " + c.Cluster
+				if c.Service != "" {
+					what += " and the service " + c.Service
+				}
+				return app.Explain(u, app.NoteStep("would save %s to %s", what, path))
 			}
 			if err := aws.SaveECSContext(path, c); err != nil {
 				return err
@@ -128,6 +135,16 @@ waits until the task is STOPPED.`,
 			ctx := cmd.Context()
 			u := a.UI()
 			a.open(u, "ecs stop")
+			if a.G.Explain && taskID != "" {
+				// A task ID and a cluster fill in the call, so --explain needs no lookup.
+				cluster, _, err := a.localCluster(e, a.savedContext(f))
+				if err != nil {
+					return err
+				}
+				if cluster != "" {
+					return app.Explain(u, app.NoteStep("%s", stopNote(taskID, cluster, reason, wait)))
+				}
+			}
 			api, err := a.awsAPI(ctx, f)
 			if err != nil {
 				return err
@@ -140,6 +157,9 @@ waits until the task is STOPPED.`,
 				return err
 			}
 			task := t.task
+			if a.G.Explain {
+				return app.Explain(u, app.NoteStep("%s", stopNote(task.ID, t.cluster, reason, wait)))
+			}
 			if err := u.Confirm(ctx, fmt.Sprintf("Stop task %s?", task.Label()), a.G.Yes); err != nil {
 				return err
 			}
@@ -176,4 +196,13 @@ waits until the task is STOPPED.`,
 	cmd.Flags().BoolVar(&wait, "wait", false, "wait until the task is STOPPED")
 	job.MarkWrites(cmd)
 	return cmd
+}
+
+// stopNote is the --explain note of ecs stop.
+func stopNote(task, cluster, reason string, wait bool) string {
+	note := fmt.Sprintf("would stop the task %s in %s with ecs StopTask, reason %q", task, cluster, reason)
+	if wait {
+		note += ", then wait until it is STOPPED"
+	}
+	return note
 }

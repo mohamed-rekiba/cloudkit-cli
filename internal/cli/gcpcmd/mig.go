@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -34,12 +33,12 @@ Cloud Kit finds the location from the name of the group. When two locations
 hold a group of that name, Cloud Kit shows a list.`,
 	}
 	cmd.PersistentFlags().StringVar(&m.region, "region", "", "Region (default: found from the name)")
-	app.AddGroup(cmd, "Browse", newMIGLsCmd(a, f, m), newMIGDescribeCmd(a, f, m), newMIGInstancesCmd(a, f, m))
-	app.AddGroup(cmd, "Change",
+	app.AddGroup(cmd, "Browse", app.MarkExplainAll(app.ExplainShows, newMIGLsCmd(a, f, m), newMIGDescribeCmd(a, f, m), newMIGInstancesCmd(a, f, m))...)
+	app.AddGroup(cmd, "Change", app.MarkExplainAll(app.ExplainShows,
 		newMIGActionCmd(a, f, m, recreateWords()),
 		newMIGActionCmd(a, f, m, restartWords()),
 		newMIGResizeCmd(a, f, m),
-	)
+	)...)
 	return app.Group(cmd)
 }
 
@@ -54,6 +53,13 @@ func newMIGLsCmd(a *env, f *gcpFlags, m *migFlags) *cobra.Command {
 			}
 			u := a.UI()
 			return app.WithRail(u, "GCP", "mig ls", "", func() error {
+				if a.G.Explain {
+					c, err := a.gcloud(f).ListGroupsCmd(m.region, f.zone)
+					if err != nil {
+						return err
+					}
+					return app.Explain(u, app.CmdStep(c))
+				}
 				list, err := app.WaitCall(cmd.Context(), a.Factory, u, "Finding the groups", func(ctx context.Context, p *ui.Progress) ([]gcp.Group, error) {
 					list, err := a.gcloud(f).ListGroups(ctx, m.region, f.zone)
 					if err == nil && len(list) > 0 {
@@ -103,6 +109,9 @@ func newMIGDescribeCmd(a *env, f *gcpFlags, m *migFlags) *cobra.Command {
 				grp, err := a.pickGroup(cmd.Context(), u, gf, ref)
 				if err != nil {
 					return err
+				}
+				if a.G.Explain {
+					return app.Explain(u, app.CmdStep(a.gcloud(f).DescribeCmd(grp)))
 				}
 				d, err := app.WaitCall(cmd.Context(), a.Factory, u, "Reading "+grp.Name, func(ctx context.Context, p *ui.Progress) (describedGroup, error) {
 					g, full, err := a.gcloud(f).Describe(ctx, grp)
@@ -170,9 +179,19 @@ type migChange struct {
 	Question string
 	// Detail is the extra fact in the done line, such as "2 → 3 instances".
 	Detail string
-	// Start calls gcloud. Its output goes to out.
-	Start func(ctx context.Context, out io.Writer) error
-	Wait  bool
+	// Cmd is the gcloud call that starts the change.
+	Cmd  run.Cmd
+	Wait bool
+}
+
+// explainGroup shows the gcloud calls of a change: the start, and with --wait
+// the wait until the group is stable.
+func explainGroup(u *ui.UI, g *gcp.GCloud, grp gcp.Group, start run.Cmd, wait bool) error {
+	steps := []app.Step{app.CmdStep(start)}
+	if wait {
+		steps = append(steps, app.CmdStep(g.WaitStableCmd(grp)))
+	}
+	return app.Explain(u, steps...)
 }
 
 // changeGroup asks, starts the change, and with --wait waits for the group to
@@ -192,7 +211,7 @@ func (a *env) changeGroup(ctx context.Context, u *ui.UI, g *gcp.GCloud, grp gcp.
 	err := u.Wait(ctx, ch.Doing+" "+grp.Name, func(ctx context.Context, p *ui.Progress) error {
 		prog = p
 		held = p.Output(a.G.Verbose)
-		err := app.CallErr(ctx, a.Factory, func(ctx context.Context) error { return ch.Start(ctx, held) })
+		err := app.CallErr(ctx, a.Factory, func(ctx context.Context) error { return g.Apply(ctx, held, ch.Cmd) })
 		if err != nil {
 			return toolError(err, held)
 		}
@@ -290,13 +309,15 @@ gcloud accepts the request. With --wait, it waits until the group is stable.
 					what = fmt.Sprintf("%d %s", grp.TargetSize, text.Plural(grp.TargetSize, "instance"))
 					detail = what
 				}
-				err = a.changeGroup(ctx, u, a.gcloud(f), grp, migChange{
+				g := a.gcloud(f)
+				start := g.RollingActionCmd(words.Rolling, grp)
+				if a.G.Explain {
+					return explainGroup(u, g, grp, start, wait)
+				}
+				err = a.changeGroup(ctx, u, g, grp, migChange{
 					Doing: words.Doing, Past: words.Past, Asked: words.Asked,
 					Question: fmt.Sprintf("%s %s of %s?", words.Question, what, grp.Label()),
-					Detail:   detail, Wait: wait,
-					Start: func(ctx context.Context, out io.Writer) error {
-						return a.gcloud(f).RollingAction(ctx, out, words.Rolling, grp)
-					},
+					Detail:   detail, Wait: wait, Cmd: start,
 				})
 				if err != nil {
 					return err

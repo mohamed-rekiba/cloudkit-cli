@@ -61,15 +61,15 @@ A package imports only packages below it in this list. `go list -f '{{.Imports}}
 cmd/ck
   internal/cli
     internal/cli/awscmd, internal/cli/gcpcmd, internal/plugin
-      internal/job
-        internal/doctor
-          internal/app
-            internal/session
-              internal/shellinit
-                internal/sshrun, internal/selfupdate
-                  internal/ui
-                    internal/sshsetup
-                      internal/run, internal/text, internal/cmdtag
+  internal/job
+  internal/doctor
+  internal/app
+  internal/session
+  internal/shellinit
+  internal/sshrun, internal/selfupdate
+  internal/ui
+  internal/sshsetup
+  internal/run, internal/text, internal/cmdtag
 ```
 
 `ui.Result` (`ok`, `warn`, `fail`) is the type of the outcome of one check or step. It lives in `internal/ui`, the lowest package that `doctor`, `shellinit`, and `job` all import.
@@ -99,7 +99,7 @@ cmd/ck
 `app.Factory` holds what every command of one run shares. Its fields are plain data:
 
 - `Deps` holds the streams (`Stdout`, `Stderr`, `Stdin`), the runner, `Getenv`, `Now`, the terminal and color facts, and the hooks that tests set (`Sleep`, `Select`, `Answer`, `Alive`, `GOOS`).
-- `G` holds the global flags: `--output`, `--yes`, `--verbose`, and `--timeout`. It also holds the hidden `--export-format`.
+- `G` holds the global flags: `--output`, `--yes`, `--verbose`, `--timeout`, and `--explain`. It also holds the hidden `--export-format`.
 - `UI()` returns the one printer of the run, so the part that opens the rail is the part that closes it. `ScreenUI(export)` returns it for a session command: with `--export`, stdout holds only shell code, so every message goes to stderr.
 
 `main.go` fills `Deps` with the real parts. A test fills it with fakes. `ck` uses no library for dependency injection: [adr/0005](adr/0005-wire-the-parts-by-hand.md) says why.
@@ -108,6 +108,7 @@ The `Factory` has the methods that every command needs: `Short(ctx)` for a call 
 
 - A short call to a cloud uses `app.Call(ctx, f, fn)`, or `app.CallErr` when `fn` returns only an error. Each one runs `fn` with the context of `Short`, and puts the hint of `TimedOut` on a deadline error. On an error, `Call` returns the zero value.
 - A call that shows a progress line uses `app.WaitCall(ctx, f, u, label, fn)`, or `app.WaitCallErr`. It runs the call of `Call` inside `u.Wait`, and gives `fn` the progress line to set its done text.
+- A command that hands off to a tool starts it with `app.Act(ctx, f, u, cmd)`. With `--explain`, `Act` shows the command and starts nothing. A command that must stop before a loop, a lock, or a write calls `app.Explain(u, steps...)` itself. See [behaviour.md](behaviour.md#--explain).
 - A call that keeps the short context over more than one step, or that has no deadline on purpose (`--wait`), uses `Short` and `TimedOut` itself. A result that is a row of `ck doctor` also uses them by hand: a timeout is the text of the row, not an error with a hint.
 
 The `Factory` holds four parts, each for one job:
@@ -135,6 +136,7 @@ A cloud gives the builder small interfaces that hold plain data only: strings, n
 | `Forwarder` | The destination and the command of a port forward, and the login. |
 | `SSH` | The `sshrun.Reacher` of a tunnel and a sync: check the host, check the credentials, look up the IP and the addresses, push a key. |
 | `Hoster` | What `host add` decides for the cloud. |
+| `Explainer` | What a job would do under `--explain`, with no cloud call: the steps of a power change and of `ls`, and whether a name alone fills in the command, such as a full instance ID. |
 | `Preparer`, `Proxier`, `Flagger` | Optional. `Preparer` sets up an instance for a tunnel, `Proxier` is the `ProxyCommand` of a host entry, and `Flagger` adds flags to the commands. |
 
 `job.Instances(f, cloud, owner)` builds the commands of one cloud: `ls`, `start`, `stop`, `restart`, `ssh`, `port-forward`, `tunnel`, `sync`, `host`, and, for a cloud with the optional parts, `prepare` and `proxy`. The builder finds each optional part with a type assertion. `internal/plugin/server.go` also asserts them, to tell `ck` which parts a plugin has and to serve them. See [plugins.md](plugins.md). No other package asserts an optional part. EC2 and GCE get the same commands, flags, and help from this one builder, and `jobtest.Parity` checks it.

@@ -9,6 +9,7 @@ These rules hold for every command. For what a person sees on the screen, see [s
 - [Output formats](#output-formats)
 - [Questions and --yes](#questions-and---yes)
 - [--verbose](#--verbose)
+- [--explain](#--explain)
 - [The reconnect loop](#the-reconnect-loop)
 - [Locks](#locks)
 - [The update notice](#the-update-notice)
@@ -205,6 +206,80 @@ An answer of no stops the command with `stopped: you answered no`, and the exit 
 ```
 
 The output of a tool that runs inside a wait shows on the rail, dim, while the tool runs. Without `--verbose`, `ck` holds the output, and puts its first lines in the error if the tool fails.
+
+## --explain
+
+`--explain` makes a command change nothing and start no tool. The command shows what it would do instead. [adr/0015](adr/0015-explain-what-a-command-would-do.md) gives the reason.
+
+A call to the cloud runs only when its answer goes into the shown command. That is the fill-in rule:
+
+- **A full command makes no call.** An instance ID, a zone of GCE, a `--host` and `--remote`, or a task, a container, and a cluster of ECS: `ck` shows the command at once. It works offline.
+- **A part that is missing is filled in.** A name such as `web-1`, a missing argument, or `--rds my-db` makes `ck` read the cloud for the answer. A missing argument gives a pick list. With no terminal, the command fails and names what to pass.
+- **No check runs.** `ck` does not check the credentials, the state of the instance, whether an ID exists, the session of the terminal, the SSH port, the SSH agent, or ECS Exec. A shown command can fail when you run it.
+- **Local files are read.** The host entries, the saved ECS context, and the session file fill in parts with no call.
+- **The tools are checked.** A missing `aws`, `gcloud`, `ssh`, or `session-manager-plugin` still fails the command, because the check reads this machine only.
+
+```text
+$ ck aws ec2 ssh web-1 --explain
+aws ssm start-session \
+  --target i-0123456789abcdef0 \
+  --profile my-profile
+```
+
+- The native command goes to stdout. A terminal gets each flag on its own line. A pipe gets one line, so `$(ck aws ec2 ssh web-1 --explain)` holds the command.
+- The rail goes to stderr, and closes with `■ explained · nothing ran`.
+- With `-o json`, stdout gets `{"steps": [{"tool": "aws", "args": [...]}]}`.
+- A shown command never carries the variables of the session or of the cloud tool.
+- The quotes are POSIX quotes.
+
+| Command | What it shows |
+|---|---|
+| `ssh`, `port-forward` (`ec2`, `gce`) | The `aws` or `gcloud` command, with the endpoint of `--rds`. |
+| `tunnel` | The `ssh -N` command. |
+| `sync`, `ck sync` | The `rsync` command. Between two instances: both passes, or with `--direct`, the `ssh` command that runs `rsync` on the first. |
+| `ecs exec`, `ecs logs`, `ecs port-forward` | The `aws` command. |
+
+A shown `port-forward`, `tunnel`, or `sync` runs once: the reconnect loop and the lock are part of `ck`. `sync --dry-run --explain` shows the `rsync` command with `--dry-run`.
+
+A write that ck makes through the AWS SDK starts no tool, so ck shows a note on stderr in its place, such as `would stop web-1 (i-0123456789abcdef0) with ec2 StopInstances`. A write that ck makes in its own files shows its plan, the same as its dry run.
+
+| Command | What it shows |
+|---|---|
+| `start`, `stop`, `restart` (`ec2`) | A note with the call of the SDK, and the wait. |
+| `start`, `stop`, `restart` (`gce`) | The `gcloud compute instances` command. `restart` is `reset`. |
+| `mig resize`, `mig restart`, `mig recreate` | The `gcloud` command, and with `--wait` the `wait-until --stable` command. |
+| `ecs stop` | A note with the call of the SDK. |
+| `aws login` | The `aws sso login` command of the root profile. |
+| `aws session`, `aws switch` | The `aws sso login` command when the session has expired. Else a note that names the variables it would set. |
+| `gcp session`, `gcp switch` | The `gcloud config configurations activate` command, `gcloud auth login` when the token fails, and a note that names the variables. |
+| `aws logout`, `gcp logout`, `aws region` | A note that names the variables. |
+| `ecs use` | A note that names the file. |
+| `host add`, `host rm`, `prepare` | The dry run: each change, or the script. `host rm` asks nothing. |
+| `shell install` | The plan of `--print`. |
+| `shell uninstall` | The plan, with no question. |
+| `plugin add`, `plugin rm` | A note that names the file and the sum. `plugin add` does not start the program. |
+| `update` | A note that names the release and the file it would replace. |
+| `doctor --fix` | The report, with no fix. |
+
+A read shows its call the same way, and reads nothing:
+
+| Command | What it shows |
+|---|---|
+| `ls` (`ec2`) | A note with `ec2 DescribeInstances`. |
+| `ls` (`gce`) | The `gcloud compute instances list` command. |
+| `proxy` | A note that names the key it would push and the port. |
+| `ecs clusters`, `services`, `describe`, `tasks`, `task` | A note with the call of the SDK. |
+| `aws whoami` | A note with `sts GetCallerIdentity`. |
+| `mig ls`, `mig describe`, `mig instances` | The `gcloud` command. |
+| `ck aws <words>`, `ck gcp <words>`, `exec -- <program>` | The tool command, as typed. Put `--explain` before the words: `ck --explain aws s3 ls`. A `--explain` after the words goes to the tool. It needs no session. |
+
+The credentials are checked only before a call that fills in a part. A session that has expired does not log in: the command fails and names the login command, or shows it as a step. The guard of a hook shell with no session lets `--explain` run.
+
+When the lookup of `--rds` fails, the error says to pass `--host` and `--remote`, which need no call.
+
+`--explain` with `--export` fails: the shell would run what `--explain` prints.
+
+A plugin cloud gives its own steps, the same as EC2 and GCE. A plugin built before `--explain` cannot: its `start`, `stop`, `restart`, and `ls` fail under `--explain` and say to update it.
 
 ## The reconnect loop
 

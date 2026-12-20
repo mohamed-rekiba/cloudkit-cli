@@ -72,6 +72,9 @@ func (b *builder) runSSH(ctx context.Context, ref, command string, opts Values) 
 	if err != nil {
 		return err
 	}
+	if b.f.G.Explain {
+		return app.Explain(u, c.Step())
+	}
 	// The tool takes the terminal, so the rail must end before it starts.
 	name := app.FirstOf(inst.Name, inst.ID)
 	text := "Opening a shell on " + name + ". Type exit to leave."
@@ -165,10 +168,16 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 		return err
 	}
 	b.begin(u, "port-forward", ref)
-	err := b.call(ctx, u, "Checking the credentials", func(ctx context.Context, p *ui.Progress) error {
-		p.Result("Checked the credentials  " + b.c.Place())
-		return b.c.Login(ctx)
-	})
+	// The check only says yes or no. Under --explain it runs only before a
+	// call that fills in the command, so an expired session fails with the
+	// login hint and not with an error of the SDK.
+	var err error
+	if !b.f.G.Explain || supplied || !b.refIsEnough(ref) {
+		err = b.call(ctx, u, "Checking the credentials", func(ctx context.Context, p *ui.Progress) error {
+			p.Result("Checked the credentials  " + b.c.Place())
+			return b.c.Login(ctx)
+		})
+	}
 	if err != nil {
 		return err
 	}
@@ -196,6 +205,10 @@ func (b *builder) runForward(ctx context.Context, ref string, in Forward) error 
 	cmd, err := b.c.ForwardCommand(inst, in)
 	if err != nil {
 		return err
+	}
+	if b.f.G.Explain {
+		// One run of the command, with no reconnect loop: the loop is ck's own.
+		return app.Explain(u, cmd.Step())
 	}
 	name := app.FirstOf(inst.Name, inst.ID)
 	to := name

@@ -159,6 +159,9 @@ func (a *env) runUpdate(ctx context.Context, check bool, wanted string) error {
 		return nil
 	}
 
+	if a.G.Explain {
+		return app.Explain(u, app.NoteStep("would fetch ck %s for %s/%s, check its checksum, and replace %s", target, runtime.GOOS, runtime.GOARCH, exe))
+	}
 	dctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	checkDetail := fmt.Sprintf("install %s over %s", target, current)

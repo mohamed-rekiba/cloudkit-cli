@@ -47,12 +47,16 @@ func (g *GCloud) readJSON(ctx context.Context, v any, args ...string) error {
 	return nil
 }
 
-// runWithOutput runs a call that changes something. It sends stdout and
-// stderr to out. Callers pass stderr, so the stdout of `ck` holds data only.
-func (g *GCloud) runWithOutput(ctx context.Context, out io.Writer, args ...string) error {
-	args = g.args(args...)
-	if err := g.Runner.Run(ctx, run.Cmd{Name: "gcloud", Args: args, Stdout: out, Stderr: out}); err != nil {
-		return fmt.Errorf("gcloud %s: %w", args[0], err)
+// cmd builds a gcloud call with --project. A write builds its call here, so
+// --explain shows the same call that runCmd would run.
+func (g *GCloud) cmd(args ...string) run.Cmd { return run.Cmd{Name: "gcloud", Args: g.args(args...)} }
+
+// runCmd runs c, a call that changes something. It sends stdout and stderr to
+// out. Callers pass stderr, so the stdout of `ck` holds data only.
+func (g *GCloud) runCmd(ctx context.Context, out io.Writer, c run.Cmd) error {
+	c.Stdout, c.Stderr = out, out
+	if err := g.Runner.Run(ctx, c); err != nil {
+		return fmt.Errorf("gcloud %s: %w", c.Args[0], err)
 	}
 	return nil
 }

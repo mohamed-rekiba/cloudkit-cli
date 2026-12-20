@@ -153,6 +153,9 @@ func (a *env) loadProfiles() (profiles aws.Profiles, configPath string, err erro
 // profile and skips the question for profiles that chain from the one
 // picked.
 func (a *env) awsSession(ctx context.Context, f *awsFlags, export, switching bool, args []string) error {
+	if export && a.G.Explain {
+		return app.ErrExplainExport
+	}
 	profiles, configPath, err := a.loadProfiles()
 	if err != nil {
 		return err
@@ -186,8 +189,8 @@ func (a *env) awsSession(ctx context.Context, f *awsFlags, export, switching boo
 	}
 
 	target := aws.Target{Profile: chosen.Name, Region: f.region}
-	in, err := a.signIn(ctx, u, f, profiles, target, app.FirstOf(f.region, chosen.Region))
-	if err != nil {
+	in, printed, err := a.signIn(ctx, u, f, profiles, target, app.FirstOf(f.region, chosen.Region))
+	if printed || err != nil {
 		return err
 	}
 	app.PlainOnly(u, "Logged in with profile %s.", chosen.Name)
@@ -200,7 +203,10 @@ func (a *env) awsSession(ctx context.Context, f *awsFlags, export, switching boo
 				return err
 			}
 			nextTarget := aws.Target{Profile: next.Name, Region: f.region}
-			nextIn, err := a.signIn(ctx, u, f, profiles, nextTarget, app.FirstOf(f.region, next.Region, region))
+			nextIn, printed, err := a.signIn(ctx, u, f, profiles, nextTarget, app.FirstOf(f.region, next.Region, region))
+			if printed {
+				return err
+			}
 			if err != nil {
 				u.Warn("Login with the chained profile %s failed: %v", next.Name, err)
 				u.Warn("Using the base profile %s.", chosen.Name)
@@ -244,13 +250,12 @@ type signedIn struct {
 // signIn checks the credentials of t. A failure triggers a login only when
 // the root of the profile chain is SSO, since no other kind can log in. Then
 // it checks once more. region only adds to the place in the done line.
-func (a *env) signIn(ctx context.Context, u *ui.UI, f *awsFlags, profiles aws.Profiles, t aws.Target, region string) (signedIn, error) {
+func (a *env) signIn(ctx context.Context, u *ui.UI, f *awsFlags, profiles aws.Profiles, t aws.Target, region string) (in signedIn, printed bool, err error) {
 	cloud := a.awsCloud(f)
 	place := t.Profile
 	if region != "" {
 		place += " · " + region
 	}
-	var in signedIn
 	check := func() error {
 		return u.Wait(ctx, "Checking the credentials", func(ctx context.Context, p *ui.Progress) error {
 			id, err := cloud.Identity(ctx, t)
@@ -263,22 +268,32 @@ func (a *env) signIn(ctx context.Context, u *ui.UI, f *awsFlags, profiles aws.Pr
 			return nil
 		})
 	}
-	err := check()
+	err = check()
 	if err == nil {
-		return in, nil
+		return in, false, nil
 	}
 	name := app.FirstOf(aws.ProfileOf(t.Profile, a.Getenv), "default")
 	root, rerr := profiles.Root(name)
 	if rerr != nil || root.Kind != aws.KindSSO {
-		return in, ui.Hint(fmt.Errorf("AWS credentials are not valid for profile '%s': %w", name, err), "aws configure list --profile "+name)
+		return in, false, ui.Hint(fmt.Errorf("AWS credentials are not valid for profile '%s': %w", name, err), "aws configure list --profile "+name)
+	}
+	if a.G.Explain {
+		// The command ends here: the login is the step that --explain shows.
+		return in, true, app.Explain(u, app.CmdStep(ssoLoginCmd(root.Name)),
+			app.NoteStep("then would check the credentials of %s again and set the session", name))
 	}
 	if err := a.ssoLogin(ctx, u, root.Name, fmt.Sprintf("The AWS SSO session has expired. Logging in with profile %s...", root.Name)); err != nil {
-		return in, err
+		return in, false, err
 	}
 	if err := check(); err != nil {
-		return in, fmt.Errorf("failed to authenticate with profile '%s' after the SSO login: %w", name, err)
+		return in, false, fmt.Errorf("failed to authenticate with profile '%s' after the SSO login: %w", name, err)
 	}
-	return in, nil
+	return in, false, nil
+}
+
+// ssoLoginCmd is the command that logs in the SSO profile.
+func ssoLoginCmd(profile string) run.Cmd {
+	return run.Cmd{Name: run.AWS.Name, Args: []string{"sso", "login", "--profile", profile}}
 }
 
 // ssoLogin runs aws sso login for profile. The tool prints a URL and a code
@@ -295,10 +310,9 @@ func (a *env) ssoLogin(ctx context.Context, u *ui.UI, profile, plain string) err
 		if p != nil {
 			out = p.Output(true)
 		}
-		err := a.Runner().Run(ctx, run.Cmd{
-			Name: run.AWS.Name, Args: []string{"sso", "login", "--profile", profile}, Foreground: true,
-			Stdin: u.In, Stdout: out, Stderr: out,
-		})
+		c := ssoLoginCmd(profile)
+		c.Foreground, c.Stdin, c.Stdout, c.Stderr = true, u.In, out, out
+		err := a.Runner().Run(ctx, c)
 		if err != nil {
 			return fmt.Errorf("aws sso login --profile %s failed: %w", profile, err)
 		}
@@ -337,6 +351,9 @@ func (a *env) awsLogin(ctx context.Context, f *awsFlags, args []string) error {
 	}
 	if root.Kind != aws.KindSSO {
 		return fmt.Errorf("profile %q does not use SSO: its credentials come from the %s profile %q. Nothing to log in to", name, root.Kind, root.Name)
+	}
+	if a.G.Explain {
+		return app.Explain(u, app.CmdStep(ssoLoginCmd(root.Name)))
 	}
 	if err := a.ssoLogin(ctx, u, root.Name, fmt.Sprintf("Logging in with profile %s...", root.Name)); err != nil {
 		return err

@@ -60,6 +60,14 @@ service Cloud {
 
   // Check for `ck doctor`.
   rpc HostNameProblem(HostNameProblemRequest) returns (HostNameProblemResponse);
+
+  // Explainer: what a job would do under --explain. The answers need no cloud
+  // call. A plugin built before these calls answers Unimplemented: ck then
+  // refuses ExplainPower and ExplainList, and looks the instance up in place
+  // of ExplainFind.
+  rpc ExplainPower(ExplainPowerRequest) returns (ExplainResponse);
+  rpc ExplainList(ExplainListRequest) returns (ExplainResponse);
+  rpc ExplainFind(ExplainFindRequest) returns (ExplainFindResponse);
 }
 
 // Types that many messages share.
@@ -416,4 +424,38 @@ message HostNameProblemRequest {
 
 message HostNameProblemResponse {
   string problem = 1;
+}
+
+// Step is one thing that a job would do: a native command, or a note for a job
+// that starts no tool.
+message Step {
+  string tool = 1;
+  repeated string args = 2;
+  string note = 3;
+}
+
+message ExplainPowerRequest {
+  Instance instance = 1;
+  string action = 2;
+  bool wait = 3;
+}
+
+message ExplainListRequest {
+  string state = 1;
+  Values opts = 2;
+}
+
+message ExplainResponse {
+  repeated Step steps = 1;
+}
+
+message ExplainFindRequest {
+  string ref = 1;
+}
+
+// ExplainFindResponse says whether the ref alone fills in the command. Then
+// instance holds what the command needs, and ck makes no lookup.
+message ExplainFindResponse {
+  bool enough = 1;
+  Instance instance = 2;
 }

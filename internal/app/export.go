@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,6 +40,9 @@ func (s *Sessions) Store() *session.Store {
 // code and stops. Otherwise it saves sess and queues vars for the prompt hook.
 // With no hook, nothing can change the shell, so Finish prints the hint.
 func (s *Sessions) Finish(ctx context.Context, u *ui.UI, export bool, sess session.Session, vars []shellinit.Var) error {
+	if s.f.G.Explain {
+		return s.explain(u, export, vars)
+	}
 	if export {
 		return s.PrintExport(vars)
 	}
@@ -58,6 +62,9 @@ func (s *Sessions) Finish(ctx context.Context, u *ui.UI, export bool, sess sessi
 // the hint and returns changed as false, so the caller does not say that the
 // variables are gone.
 func (s *Sessions) FinishLogout(ctx context.Context, u *ui.UI, cloud string, export bool, vars []shellinit.Var) (changed bool, err error) {
+	if s.f.G.Explain {
+		return false, s.explain(u, export, vars)
+	}
 	if export {
 		return true, s.PrintExport(vars)
 	}
@@ -66,6 +73,19 @@ func (s *Sessions) FinishLogout(ctx context.Context, u *ui.UI, cloud string, exp
 		return changed, err
 	}
 	return false, s.ShellHint(ctx, u)
+}
+
+// ErrExplainExport is the error of --explain with --export: the shell runs
+// what --export prints, so it would run the explain text.
+var ErrExplainExport = errors.New("--explain and --export do not work together: the shell would run what --explain prints")
+
+// explain ends a session command under --explain. It names the variables
+// that the command would change, and changes nothing.
+func (s *Sessions) explain(u *ui.UI, export bool, vars []shellinit.Var) error {
+	if export {
+		return ErrExplainExport
+	}
+	return Explain(u, VarsStep(vars))
 }
 
 // PrintExport writes the shell code for vars to stdout, with no other text.

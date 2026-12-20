@@ -83,6 +83,22 @@ func commandFromPB(p *cloudv1.Command) job.Command {
 	return job.Command{Tool: p.GetTool(), Args: slices.Clone(p.GetArgs())}
 }
 
+func stepsToPB(steps []job.Step) []*cloudv1.Step {
+	out := make([]*cloudv1.Step, len(steps))
+	for i, s := range steps {
+		out[i] = &cloudv1.Step{Tool: s.Tool, Args: s.Args, Note: s.Note}
+	}
+	return out
+}
+
+func stepsFromPB(p []*cloudv1.Step) []job.Step {
+	out := make([]job.Step, len(p))
+	for i, s := range p {
+		out[i] = job.Step{Tool: s.GetTool(), Args: slices.Clone(s.GetArgs()), Note: s.GetNote()}
+	}
+	return out
+}
+
 func forwardToPB(f job.Forward) *cloudv1.Forward {
 	return &cloudv1.Forward{Remote: int64(f.Remote), Local: int64(f.Local), Host: f.Host, Opts: valuesToPB(f.Opts)}
 }

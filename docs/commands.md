@@ -18,6 +18,7 @@ All commands take these flags.
 | Flag | Meaning |
 |---|---|
 | `-o`, `--output` | The output format: `table` or `json` (`table`). |
+| `--explain` | Show what the command would do, and change nothing. See [behaviour.md](behaviour.md#--explain). |
 | `--timeout` | The time limit for each short call (`30s`). |
 | `--verbose` | Log each system tool call to stderr. |
 | `--yes` | Answer yes to every question. |

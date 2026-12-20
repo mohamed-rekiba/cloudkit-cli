@@ -8,7 +8,24 @@ import (
 	"time"
 
 	sdk "github.com/aws/aws-sdk-go-v2/aws"
+
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/ui"
 )
+
+func TestLoginWithNoLoginNamesTheCommandAndRunsNothing(t *testing.T) {
+	t.Parallel()
+	h := newCloudHarness(t, ssoConfig, true)
+	h.cloud.NoLogin = true
+
+	_, err := h.cloud.Login(context.Background(), Target{Profile: "role-on-sso"})
+
+	if err == nil || ui.HintOf(err) != "aws sso login --profile my-profile" {
+		t.Errorf("err = %v, hint = %q, want the login command of the root profile", err, ui.HintOf(err))
+	}
+	if len(h.runner.Calls()) != 0 {
+		t.Errorf("ran %v, want no login", h.runner.Names())
+	}
+}
 
 func TestLoginReturnsTheIdentityWithNoSSOLogin(t *testing.T) {
 	t.Parallel()

@@ -1,10 +1,10 @@
 package gcp
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"strconv"
+
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/run"
 )
 
 // ParseSize turns the size argument of `ck gcp mig resize` into a number. Zero
@@ -18,10 +18,9 @@ func ParseSize(s string) (int, error) {
 	return int(n), nil
 }
 
-// Resize sets the target size of the group and writes the output of gcloud to
-// out. gcloud returns when the group accepts the size. The group then adds or
+// ResizeCmd is the gcloud call that sets the target size of the group.
+// gcloud returns when the group accepts the size. The group then adds or
 // removes instances in the background.
-func (g *GCloud) Resize(ctx context.Context, out io.Writer, grp Group, size int) error {
-	args := append([]string{"compute", "instance-groups", "managed", "resize", grp.Name, "--size", strconv.Itoa(size)}, grp.flags()...)
-	return g.runWithOutput(ctx, out, args...)
+func (g *GCloud) ResizeCmd(grp Group, size int) run.Cmd {
+	return g.cmd(append([]string{"compute", "instance-groups", "managed", "resize", grp.Name, "--size", strconv.Itoa(size)}, grp.flags()...)...)
 }

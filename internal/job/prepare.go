@@ -39,6 +39,8 @@ func (b *builder) runPrepare(ctx context.Context, p Preparer, ref string, params
 		return err
 	}
 	u := b.f.UI()
+	// --explain is the dry run, since the script is what prepare would run.
+	dryRun = dryRun || b.f.G.Explain
 	// The dry run needs no instance and no cloud call: it only prints the script.
 	if dryRun {
 		if u.Color && !u.JSON {

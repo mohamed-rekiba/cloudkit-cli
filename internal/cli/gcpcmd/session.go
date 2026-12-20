@@ -99,6 +99,9 @@ func gcpVars(s gcpSessionInfo) []shellinit.Var {
 
 // gcpSession is the body of session and switch.
 func (a *env) gcpSession(ctx context.Context, title string, export, login bool, args []string) error {
+	if export && a.G.Explain {
+		return app.ErrExplainExport
+	}
 	if err := run.Need(a.Runner(), gcp.Tools...); err != nil {
 		return err
 	}
@@ -109,6 +112,9 @@ func (a *env) gcpSession(ctx context.Context, title string, export, login bool, 
 		chosen, err := a.pickConfiguration(ctx, u, cf, app.FirstArg(args))
 		if err != nil {
 			return err
+		}
+		if a.G.Explain {
+			return a.explainSession(ctx, u, g, chosen, login)
 		}
 		err = app.WaitCallErr(ctx, a.Factory, u, "Activating "+chosen.Name, func(ctx context.Context, p *ui.Progress) error {
 			if err := g.Activate(ctx, chosen.Name); err != nil {
@@ -145,6 +151,18 @@ func (a *env) gcpSession(ctx context.Context, title string, export, login bool, 
 		sess := session.Session{Cloud: session.GCP, Name: info.Configuration, Region: info.Region, Account: info.Account, Project: info.Project}
 		return a.Sessions.Finish(ctx, u, export, sess, gcpVars(info))
 	})
+}
+
+// explainSession prints what session and switch would do with cfg, and
+// changes nothing. It checks the token, a read, to tell if session would log
+// in.
+func (a *env) explainSession(ctx context.Context, u *ui.UI, g *gcp.GCloud, cfg gcp.Configuration, login bool) error {
+	steps := []app.Step{app.CmdStep(gcp.ActivateCmd(cfg.Name))}
+	if login && g.CheckToken(ctx, cfg.Name) != nil {
+		steps = append(steps, app.CmdStep(gcp.LoginCmd(cfg.Name)))
+	}
+	info := gcpSessionInfo{Configuration: cfg.Name, Account: cfg.Account, Project: cfg.Project}
+	return app.Explain(u, append(steps, app.VarsStep(gcpVars(info)))...)
 }
 
 // readConfiguration reads the configuration again after a login changed it.

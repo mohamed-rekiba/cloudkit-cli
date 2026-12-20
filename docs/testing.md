@@ -46,7 +46,9 @@ A command test runs a command tree through `apptest.Run`. It builds the root wit
 The command contract is the set of rules that every command follows: help text, examples, flags, errors, and output. `internal/job/jobtest` checks the rules by walking the tree.
 
 - `jobtest.Run(t, root, rules, known)` visits every visible command and runs each rule on it. A `Rule` is a name and a check.
-- `jobtest.ContractRules()` returns `arguments-have-a-lookup`, `arguments-have-an-example`, `writes-take-yes`, and `lists-take-output`. The rules read the tags of a command, never its name.
+- `jobtest.ContractRules()` returns `arguments-have-a-lookup`, `arguments-have-an-example`, `writes-take-yes`, `lists-take-output`, `pick-flags-have-a-lookup`, and `commands-declare-explain`. The rules read the tags of a command, never its name.
+  - `pick-flags-have-a-lookup`: a flag that `app.MarkPick` tags is a string flag with a completion.
+  - `commands-declare-explain`: each command without subcommands has an `app.MarkExplain` tag. `ExplainShows` stops where the command would act. `ExplainRuns` changes nothing and calls no cloud, so the command runs as usual. A command that writes or starts a tool must be `ExplainShows`.
 - `jobtest.HintsNameACommand` checks that each hint names a command and flags that exist.
 - A rule can have an exception for one command path. An exception needs a reason, and a test fails on an exception for a command that passes.
 - `known` lists failures that nobody has fixed yet. The list may only shrink: a test fails on an entry that passes. In the tests of `ck` it is empty.

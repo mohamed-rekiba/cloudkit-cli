@@ -11,6 +11,7 @@ Every command takes these flags:
 | Flag | What it does |
 |---|---|
 | `-o`, `--output` | `table` (the default) or `json`. Data goes to stdout. |
+| `--explain` | Show what the command would do, and change nothing. The native command goes to stdout. |
 | `--timeout` | The time limit of each short call (`30s`). |
 | `--verbose` | Log each system tool call to stderr. |
 | `--yes` | Answer yes to every question. |

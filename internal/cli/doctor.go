@@ -90,7 +90,10 @@ ck shell install, and asks before each one. --yes skips the questions.`,
 					return err
 				}
 			}
-			if fix {
+			switch {
+			case fix && a.G.Explain:
+				u.Info("--explain makes no fix. The report names the fix of each problem.")
+			case fix:
 				if err := applyFixes(ctx, u, a.G.Yes, checks); err != nil {
 					return err
 				}

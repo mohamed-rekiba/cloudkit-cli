@@ -25,6 +25,9 @@ func newECSClustersCmd(a *env, f *awsFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if a.G.Explain {
+				return app.Explain(u, app.NoteStep("would list the clusters with ecs ListClusters"))
+			}
 			place := a.place(f, api)
 			list, err := a.listInWait(cmd.Context(), u, a.readyFinder(api).clusters(), "clusters", " in "+place)
 			if err != nil {
@@ -66,6 +69,9 @@ func newECSServicesCmd(a *env, f *awsFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if a.G.Explain {
+				return app.Explain(u, app.NoteStep("would list the services of %s with ecs ListServices", t.cluster))
+			}
 			list, err := a.listInWait(cmd.Context(), u, a.readyFinder(api).services(func() string { return t.cluster }), "services", " in "+t.cluster)
 			if err != nil {
 				return err
@@ -95,6 +101,9 @@ func newECSDescribeCmd(a *env, f *awsFlags) *cobra.Command {
 			t, err := a.chooseClusterService(cmd.Context(), u, f, api, e, true)
 			if err != nil {
 				return err
+			}
+			if a.G.Explain {
+				return app.Explain(u, app.NoteStep("would describe the service %s in %s with ecs DescribeServices", t.service, t.cluster))
 			}
 			s, err := app.WaitCall(cmd.Context(), a.Factory, u, "Finding the service "+t.service, func(ctx context.Context, p *ui.Progress) (aws.ECSService, error) {
 				s, err := aws.DescribeService(ctx, api.ECS, t.cluster, t.service)
@@ -156,6 +165,13 @@ tasks that ECS still keeps. Each container of a task has its own row.`,
 			if err != nil {
 				return err
 			}
+			if a.G.Explain {
+				which := "running"
+				if all {
+					which = "running and stopped"
+				}
+				return app.Explain(u, app.NoteStep("would list the %s tasks of %s in %s with ecs ListTasks and DescribeTasks", which, t.service, t.cluster))
+			}
 			tasks, err := app.WaitCall(cmd.Context(), a.Factory, u, "Finding the tasks", func(ctx context.Context, p *ui.Progress) ([]aws.Task, error) {
 				tasks, err := aws.ListTasks(ctx, api.ECS, t.cluster, t.service, all)
 				if err == nil {
@@ -210,8 +226,15 @@ cluster, and shows a list when there is more than one.`,
 			if err != nil {
 				return err
 			}
+			if a.G.Explain && taskID != "" {
+				return app.Explain(u, app.NoteStep("would describe the task %s in %s with ecs DescribeTasks", taskID, t.cluster))
+			}
 			if t, err = a.chooseTask(cmd.Context(), u, api, t, taskID); err != nil {
 				return err
+			}
+			if a.G.Explain {
+				// The pick list read the task already, so only the table is left.
+				return app.Explain(u, app.NoteStep("would show the task %s in %s", t.task.ID, t.cluster))
 			}
 			task := t.task
 			rows := a.taskRows(task)

@@ -26,7 +26,7 @@ the current shell after a session command, and the shell file adds the
 completion. The shell has no function named ck, so "which ck" shows the
 binary.`,
 	})
-	cmd.AddCommand(newShellInstallCmd(a), newShellUninstallCmd(a))
+	cmd.AddCommand(app.MarkExplainAll(app.ExplainShows, newShellInstallCmd(a), newShellUninstallCmd(a))...)
 	return cmd
 }
 
@@ -188,7 +188,8 @@ func (a *env) shellInstall(ctx context.Context, args []string, rc string, aliase
 	if err != nil {
 		return err
 	}
-	if printOnly {
+	// --explain is --print: the plan is what install would do.
+	if printOnly || a.G.Explain {
 		_, err := fmt.Fprint(a.Deps.Stdout, plan.Summary())
 		return err
 	}
@@ -378,6 +379,9 @@ func (a *env) shellUninstall(ctx context.Context, args []string, rc string) erro
 		return nil
 	}
 	a.showRemoval(u, r)
+	if a.G.Explain {
+		return app.Explain(u)
+	}
 	if err := a.confirm(ctx, u, "Remove ck from your shell?"); err != nil {
 		return err
 	}

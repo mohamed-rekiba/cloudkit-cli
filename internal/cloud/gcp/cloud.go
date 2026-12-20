@@ -26,6 +26,9 @@ type Cloud struct {
 	// command package owns the rule, so this package does not parse the text.
 	// A nil Owns accepts no entry.
 	Owns func(proxy string) bool
+	// NoLogin makes Login fail with the login command instead of running it.
+	// --explain sets it: a login changes the files of gcloud.
+	NoLogin bool
 }
 
 // CheckHost implements sshrun.Reacher. It rejects a host entry that another
@@ -55,7 +58,7 @@ func (c *Cloud) Login(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
-	if !c.UI.Terminal {
+	if !c.UI.Terminal || c.NoLogin {
 		return fmt.Errorf("gcloud credentials are not valid: %w. Run: gcloud auth login", err)
 	}
 	c.UI.Info("The gcloud login has expired. Logging in...")

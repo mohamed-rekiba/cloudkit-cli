@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/job"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshrun"
 	"github.com/mohamed-rekiba/cloudkit-cli/internal/sshsetup"
+	"github.com/mohamed-rekiba/cloudkit-cli/internal/ui"
 )
 
 // scriptLimit is the longest time that ck waits for the setup script. The
@@ -180,6 +182,52 @@ func (p *ec2Part) Power(ctx context.Context, inst job.Instance, a job.Action, wa
 // instance changes state.
 func (p *ec2Part) Waits(_ job.Action, wait bool) bool { return wait }
 
+// powerCalls name the EC2 API call and the end of the wait of each action.
+// The SDK makes the call, so a note says it: there is no native command.
+var powerCalls = map[job.Action]struct{ call, until string }{
+	job.ActionStart:   {"StartInstances", "it runs"},
+	job.ActionStop:    {"StopInstances", "it stops"},
+	job.ActionRestart: {"RebootInstances", "it is back"},
+}
+
+func (p *ec2Part) ExplainPower(inst job.Instance, a job.Action, wait bool) ([]job.Step, error) {
+	pc := powerCalls[a]
+	note := fmt.Sprintf("would %s %s with ec2 %s", a, nameAndID(inst), pc.call)
+	if wait {
+		note += ", then wait until " + pc.until
+	}
+	return []job.Step{app.NoteStep("%s", note)}, nil
+}
+
+func (p *ec2Part) ExplainList(f job.ListFilter) ([]job.Step, error) {
+	what := "the instances"
+	if f.State != "" {
+		what += " in state " + f.State
+	}
+	return []job.Step{app.NoteStep("would list %s with ec2 DescribeInstances", what)}, nil
+}
+
+// instanceID matches a full EC2 instance ID: i- and 8 or 17 hex digits.
+var instanceID = regexp.MustCompile(`^i-([0-9a-f]{8}|[0-9a-f]{17})$`)
+
+// ExplainFind takes a full instance ID as it is: --target needs only the ID.
+// A name needs a lookup.
+func (p *ec2Part) ExplainFind(ref string) (job.Instance, bool) {
+	if !instanceID.MatchString(ref) {
+		return job.Instance{}, false
+	}
+	return job.Instance{Cloud: cloudKey, ID: ref}, true
+}
+
+// nameAndID names an instance as "web (i-0123…)", or by its ID alone when it
+// has no name.
+func nameAndID(inst job.Instance) string {
+	if inst.Name == "" || inst.Name == inst.ID {
+		return inst.ID
+	}
+	return inst.Name + " (" + inst.ID + ")"
+}
+
 func (p *ec2Part) Shell(inst job.Instance, command string, _ job.Values) (job.Command, error) {
 	args := ssmArgs(p.f, "ssm", "start-session", "--target", inst.ID)
 	if command != "" {
@@ -211,6 +259,10 @@ func (p *ec2Part) Destination(ctx context.Context, in job.Forward) (job.Forward,
 	db, err := app.Call(ctx, p.a.Factory, func(ctx context.Context) (aws.Database, error) {
 		return aws.FindDatabase(ctx, api.RDS, rds)
 	})
+	if err != nil && p.a.G.Explain {
+		// The lookup fills in the endpoint. The person can give it instead.
+		return in, ui.Hint(fmt.Errorf("cannot read the endpoint of %s: %w", rds, err), "pass --host and --remote to skip the lookup")
+	}
 	if err != nil {
 		return in, err
 	}

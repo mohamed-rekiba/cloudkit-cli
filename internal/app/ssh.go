@@ -21,7 +21,7 @@ type SSH struct{ f *Factory }
 func (s *SSH) Client(u *ui.UI, cloud sshrun.Reacher, tools []run.Tool) *sshrun.Client {
 	f := s.f
 	home, _ := f.HomeDir() // no error check: only a direct sync needs the home, and it reports the gap
-	return &sshrun.Client{
+	c := &sshrun.Client{
 		Home:        home,
 		AgentSocket: f.Getenv("SSH_AUTH_SOCK"),
 		Runner:      f.Runner(),
@@ -36,6 +36,16 @@ func (s *SSH) Client(u *ui.UI, cloud sshrun.Reacher, tools []run.Tool) *sshrun.C
 		Timeout:     f.Timeout(),
 		CloudOf:     f.CloudOf,
 	}
+	if f.G.Explain {
+		c.Explain = func(cmds ...run.Cmd) error {
+			steps := make([]Step, len(cmds))
+			for i, cmd := range cmds {
+				steps[i] = CmdStep(cmd)
+			}
+			return Explain(u, steps...)
+		}
+	}
+	return c
 }
 
 // LoopOn builds the reconnect loop. Its messages go to u.

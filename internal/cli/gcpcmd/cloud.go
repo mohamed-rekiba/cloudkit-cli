@@ -17,6 +17,7 @@ func (a *env) gcpCloud(f *gcpFlags) *gcp.Cloud {
 		UI:      a.UI(),
 		Timeout: a.Timeout(),
 		Owns:    (&Cloud{a: a}).OwnsProxy,
+		NoLogin: a.G.Explain,
 	}
 }
 

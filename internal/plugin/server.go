@@ -256,6 +256,30 @@ func (s *server) HostNameProblem(_ context.Context, r *cloudv1.HostNameProblemRe
 	return &cloudv1.HostNameProblemResponse{}, nil
 }
 
+func (s *server) ExplainPower(_ context.Context, r *cloudv1.ExplainPowerRequest) (*cloudv1.ExplainResponse, error) {
+	steps, err := s.c.ExplainPower(instanceFromPB(r.GetInstance()), job.Action(r.GetAction()), r.GetWait())
+	if err != nil {
+		return nil, err
+	}
+	return &cloudv1.ExplainResponse{Steps: stepsToPB(steps)}, nil
+}
+
+func (s *server) ExplainList(_ context.Context, r *cloudv1.ExplainListRequest) (*cloudv1.ExplainResponse, error) {
+	steps, err := s.c.ExplainList(job.ListFilter{State: r.GetState(), Opts: valuesFromPB(r.GetOpts())})
+	if err != nil {
+		return nil, err
+	}
+	return &cloudv1.ExplainResponse{Steps: stepsToPB(steps)}, nil
+}
+
+func (s *server) ExplainFind(_ context.Context, r *cloudv1.ExplainFindRequest) (*cloudv1.ExplainFindResponse, error) {
+	inst, ok := s.c.ExplainFind(r.GetRef())
+	if !ok {
+		return &cloudv1.ExplainFindResponse{}, nil
+	}
+	return &cloudv1.ExplainFindResponse{Enough: true, Instance: instanceToPB(inst)}, nil
+}
+
 // HostNamer is the optional part that lets a plugin cloud reject a HostName in
 // a host entry. `ck doctor` uses it. Without it, any name passes.
 type HostNamer interface {

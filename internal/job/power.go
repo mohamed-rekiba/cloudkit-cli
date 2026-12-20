@@ -66,6 +66,10 @@ func (b *builder) runPower(ctx context.Context, a Action, ref string, wait bool)
 	if err != nil {
 		return err
 	}
+	if b.f.G.Explain {
+		// Nothing changes, so there is no question to ask.
+		return b.explainPower(u, inst, a, wait)
+	}
 	w := powerWords[a]
 	name := app.FirstOf(inst.Name, inst.ID)
 	if a != ActionStart {
@@ -99,6 +103,16 @@ func (b *builder) runPower(ctx context.Context, a Action, ref string, wait bool)
 	}
 	end(u, ui.MarkNone, "", "")
 	return u.Print(changeTable(change), orderedFields(change.Fields))
+}
+
+// explainPower shows what a power command would do, in the steps of the
+// cloud, and changes nothing.
+func (b *builder) explainPower(u *ui.UI, inst Instance, a Action, wait bool) error {
+	steps, err := b.c.ExplainPower(inst, a, wait)
+	if err != nil {
+		return err
+	}
+	return app.Explain(u, steps...)
 }
 
 // doneText is the done line of a power command. Without a wait, the line says

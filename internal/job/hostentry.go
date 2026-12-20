@@ -204,7 +204,8 @@ func removeHostEntry(ctx context.Context, a *app.Factory, u *ui.UI, host string,
 	if err := sshsetup.ValidHost(host); err != nil {
 		return err
 	}
-	su, err := a.SSH.Setup(false)
+	explain := a.G.Explain
+	su, err := a.SSH.Setup(explain)
 	if err != nil {
 		return err
 	}
@@ -223,8 +224,10 @@ func removeHostEntry(ctx context.Context, a *app.Factory, u *ui.UI, host string,
 		}
 		return fmt.Errorf("there is no host entry %q in %s. Entries: %s", host, su.Dirs.HostFile(), known)
 	}
-	if err := u.Confirm(ctx, question(su), a.G.Yes); err != nil {
-		return err
+	if !explain {
+		if err := u.Confirm(ctx, question(su), a.G.Yes); err != nil {
+			return err
+		}
 	}
 	var changes []ui.Row
 	su.Out = func(what, text string) { changes = append(changes, doctor.ChangeStep(what, text, su.Dirs.Home)) }
@@ -245,7 +248,10 @@ func removeHostEntry(ctx context.Context, a *app.Factory, u *ui.UI, host string,
 		}
 	}
 	_ = u.Rows(u.Err, changes)
-	if err == nil {
+	switch {
+	case err == nil && explain:
+		app.EndExplained(u)
+	case err == nil:
 		_ = u.End(ui.MarkDone, "removed "+host, "")
 	}
 	return err

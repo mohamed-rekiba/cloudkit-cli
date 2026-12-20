@@ -301,3 +301,59 @@ func TestSessionFileIsTheSource(t *testing.T) {
 		t.Errorf("env = %q, want the profile of the session file, and no empty region", got)
 	}
 }
+
+func TestExplainBeforeThePassThroughPrintsTheToolCommand(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--explain", "aws", "s3", "ls", "s3://my bucket"}, "aws s3 ls 's3://my bucket'\n"},
+		{[]string{"--explain", "aws", "exec", "--", "terraform", "plan"}, "terraform plan\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.args[2], func(t *testing.T) {
+			t.Parallel()
+			g := newRig(t, nil)
+			g.save(t, session.Session{Cloud: session.AWS, Name: "my-profile", Region: "us-east-1"})
+
+			if err := g.run(tt.args...); err != nil {
+				t.Fatal(err)
+			}
+
+			if calls := g.r.Calls(); len(calls) != 0 {
+				t.Errorf("calls = %v, want none", calls)
+			}
+			if g.out.String() != tt.want {
+				t.Errorf("out = %q, want %q", g.out.String(), tt.want)
+			}
+		})
+	}
+}
+
+func TestExplainAfterThePassThroughGoesToTheTool(t *testing.T) {
+	t.Parallel()
+	g := newRig(t, nil)
+
+	if err := g.run("aws", "s3", "ls", "--explain"); err != nil {
+		t.Fatal(err)
+	}
+
+	calls := g.r.Calls()
+	if len(calls) != 1 || !slices.Equal(calls[0].Args, []string{"s3", "ls", "--explain"}) {
+		t.Errorf("calls = %v, want aws with the word as typed", calls)
+	}
+}
+
+func TestExplainOfThePassThroughNeedsNoSession(t *testing.T) {
+	t.Parallel()
+	g := newRig(t, map[string]string{"CK_SHELL_PID": "4242", "CK_SHELL": "zsh"})
+
+	if err := g.run("--explain", "aws", "s3", "ls"); err != nil {
+		t.Fatal(err)
+	}
+
+	if g.out.String() != "aws s3 ls\n" {
+		t.Errorf("out = %q, want the command", g.out.String())
+	}
+}
